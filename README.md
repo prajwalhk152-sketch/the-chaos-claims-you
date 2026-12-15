@@ -2,17 +2,19 @@
 
 A fast, endless, third-person arena survival game built with Three.js, HTML5, CSS, and Vite. Player, weapon, and enemy art is generated from cached Three.js geometry at runtime; sound effects and the music loop are synthesized with Web Audio, so the project has no asset downloads or missing-file dependencies.
 
-The player is a detailed armored soldier with an articulated run cycle and four distinct weapon models. Rogue soldiers, hunters, heavy units, drones, and the boss have separate silhouettes and movement details. These are procedural hard-surface models, not photorealistic third-party GLB assets or skeletal animation clips.
+The player is a detailed armored soldier with an articulated run cycle and eight distinct weapon models. Rogue soldiers, hunters, heavy units, drones, and the boss have separate silhouettes and movement details. These are procedural hard-surface models, not photorealistic third-party GLB assets or skeletal animation clips.
 
 ## Play
 
 - **Move:** WASD or arrow keys
 - **Aim:** Move the mouse over the arena
 - **Fire:** Automatic while a target is in range
+- **Switch weapons:** Q, or the on-screen button on touch devices
+- **Reload:** R or the in-game reload button; each weapon keeps its own magazine while holstered
 - **Dash:** Shift, or the on-screen button on touch devices
 - **Pause:** Escape, P, or the pause button
 
-Collect the energy shards that enemies drop. Each level gives you three random evolutions. Chain four eliminations within six seconds to activate Overdrive: faster movement, higher fire rate, and boosted damage. Survive long enough to face an overlord, earn persistent kill-based weapon and character unlocks, and beat your best survival time.
+Collect the energy shards that enemies drop. Each level gives you three random evolutions. Chain four eliminations within six seconds to activate Overdrive: faster movement, higher fire rate, and boosted damage. Survive long enough to face an overlord, earn persistent kill-based weapon and character unlocks, and beat your best survival time. The armory includes a pulse carbine, heavy machine gun, sniper energy rifle, plasma rifle, breach shotgun, twin pistols, laser cannon, and rocket launcher.
 
 ## Requirements
 

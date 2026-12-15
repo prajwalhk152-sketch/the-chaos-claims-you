@@ -60,6 +60,17 @@ export class AudioEngine {
   play(name) {
     const sounds = {
       shoot: [260, 0.055, "square", 0.045, -100],
+      "shoot-pulse": [260, 0.055, "square", 0.045, -100],
+      "shoot-nova": [118, 0.13, "sawtooth", 0.1, -70],
+      "shoot-arc": [820, 0.12, "triangle", 0.085, -420],
+      "shoot-void": [185, 0.08, "square", 0.06, 110],
+      "shoot-shotgun": [95, 0.2, "sawtooth", 0.12, -55],
+      "shoot-dual": [390, 0.045, "square", 0.045, -140],
+      "shoot-laser": [155, 0.22, "sawtooth", 0.1, 520],
+      "shoot-rocket": [68, 0.27, "sawtooth", 0.14, -35],
+      reload: [170, 0.14, "triangle", 0.07, 130],
+      reloadComplete: [460, 0.1, "sine", 0.06, 170],
+      switch: [360, 0.08, "triangle", 0.06, 180],
       hit: [140, 0.08, "triangle", 0.07, -55],
       kill: [430, 0.12, "sine", 0.08, 250],
       crystal: [680, 0.18, "sine", 0.09, 220],

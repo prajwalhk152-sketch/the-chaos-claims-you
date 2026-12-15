@@ -4,6 +4,7 @@ import { PlatformBridge } from "./platform.js";
 
 const $ = (id) => document.getElementById(id);
 const screens = ["main-menu", "pause-screen", "upgrade-screen", "gameover-screen", "collection-screen", "settings-screen"];
+const WEAPON_UNLOCKS = { pulse: 0, nova: 35, arc: 100, void: 300, shotgun: 450, dual: 600, laser: 900, rocket: 1400 };
 const defaults = {
   bestTime: 0,
   totalKills: 0,
@@ -46,7 +47,7 @@ function formatTime(seconds) {
 }
 
 function unlockedWeapon(key) {
-  return ({ pulse: 0, nova: 35, arc: 100, void: 300 })[key] <= save.totalKills;
+  return WEAPON_UNLOCKS[key] <= save.totalKills;
 }
 
 function unlockedCharacter(key) {
@@ -60,8 +61,8 @@ function showOnly(name) {
 function updateMenuStats() {
   $("best-time").textContent = formatTime(save.bestTime);
   $("total-kills").textContent = save.totalKills.toLocaleString();
-  const count = ["pulse", "nova", "arc", "void"].filter(unlockedWeapon).length;
-  $("unlock-count").textContent = `${String(count).padStart(2, "0")} / 04`;
+  const count = Object.keys(WEAPON_UNLOCKS).filter(unlockedWeapon).length;
+  $("unlock-count").textContent = `${String(count).padStart(2, "0")} / 08`;
   $("sound-button").textContent = `SOUND: ${soundEnabled() ? "ON" : "OFF"}`;
   $("settings-sound-button").querySelector("strong").textContent = soundEnabled() ? "ON" : "OFF";
 }
@@ -104,6 +105,14 @@ function updateStats(stats) {
     ? `${Math.min(100, (stats.overdrive / stats.overdriveMax) * 100)}%`
     : `${Math.min(100, (stats.streak / stats.streakGoal) * 100)}%`;
   $("streak-widget").classList.toggle("overdrive-active", overdriveActive);
+  $("weapon-name").textContent = stats.weaponName;
+  $("ammo-count").textContent = stats.reload > 0 ? "RLD" : String(stats.ammo).padStart(2, "0");
+  $("max-ammo").textContent = String(stats.maxAmmo).padStart(2, "0");
+  $("weapon-panel").classList.toggle("reloading", stats.reload > 0);
+  $("reload-fill").style.width = stats.reload > 0
+    ? `${Math.max(0, ((stats.reloadMax - stats.reload) / stats.reloadMax) * 100)}%`
+    : "0%";
+  $("reload-button").disabled = stats.ammo === stats.maxAmmo || stats.reload > 0;
 }
 
 function renderUpgradeCards(choices, level) {
@@ -130,9 +139,13 @@ function recordAchievement(id, label) {
 function updateCollection() {
   const weapons = [
     ["pulse", "PULSE CARBINE", "Reliable. Precise. Ready for anything.", 0],
-    ["nova", "NOVA CANNON", "Heavy hits that punch through a target.", 35],
-    ["arc", "ARC DRIVER", "High-speed shots with a volatile edge.", 100],
-    ["void", "VOID REPEATER", "A wall of pink plasma. Accuracy optional.", 300],
+    ["nova", "HEAVY MACHINE GUN", "High-capacity fire that punches through a target.", 35],
+    ["arc", "SNIPER ENERGY RIFLE", "Precision energy rounds pierce multiple targets.", 100],
+    ["void", "PLASMA RIFLE", "Rapid plasma volleys with a wide spread.", 300],
+    ["shotgun", "BREACH SHOTGUN", "Eight-pellet burst for close-range crowds.", 450],
+    ["dual", "TWIN PISTOLS", "Fast paired shots with light spread.", 600],
+    ["laser", "LASER CANNON", "Piercing energy beam with heavy impact.", 900],
+    ["rocket", "ROCKET LAUNCHER", "Explosive splash damage against clusters.", 1400],
   ];
   const characters = [
     ["runner", "THE RUNNER", "Your first life. Your next legend.", 0],
@@ -179,7 +192,11 @@ function finishRun(result, canRevive = true) {
 function beginRun() {
   audio.start();
   audio.setMuted(!soundEnabled());
-  game.start({ weapon: save.weapon, character: save.character });
+  game.start({
+    weapon: save.weapon,
+    character: save.character,
+    unlockedWeapons: Object.keys(WEAPON_UNLOCKS).filter(unlockedWeapon),
+  });
 }
 
 function showArmory() {
@@ -198,6 +215,8 @@ function bindButtons() {
   $("resume-button").addEventListener("click", () => game.resume());
   $("quit-button").addEventListener("click", () => finishRun({ elapsed: game.elapsed, kills: game.kills, level: game.level, bosses: game.bossCount }, false));
   $("retry-button").addEventListener("click", beginRun);
+  $("reload-button").addEventListener("click", () => game.startReload());
+  $("weapon-cycle-button").addEventListener("click", () => game.cycleWeapon());
   $("menu-button").addEventListener("click", closePanelToMenu);
   $("collection-button").addEventListener("click", showArmory);
   $("collection-close").addEventListener("click", closePanelToMenu);
@@ -317,6 +336,7 @@ async function initialize() {
     onSound: (name) => audio.play(name),
     onUpgrade: (upgrade) => showToast(`${upgrade.name} ONLINE`),
     onOverdrive: (active) => { if (active) showToast("4-KILL STREAK  ·  OVERDRIVE"); },
+    onWeaponChange: (weapon) => showToast(`${weapon.name} ACTIVE`),
     onPauseRequest: () => {
       if (game.stage === "playing") game.pause();
       else if (game.stage === "paused") game.resume();

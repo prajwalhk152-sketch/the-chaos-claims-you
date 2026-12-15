@@ -28,10 +28,14 @@ const ENEMY_TYPES = {
 };
 
 const WEAPONS = {
-  pulse: { name: "PULSE CARBINE", damage: 1, fireRate: 1, speed: 20, color: 0x67f7de, spread: 0, pierce: 0 },
-  nova: { name: "NOVA CANNON", damage: 2.25, fireRate: 1.48, speed: 15, color: 0xffb451, spread: 0, pierce: 1 },
-  arc: { name: "ARC DRIVER", damage: 0.78, fireRate: 0.58, speed: 23, color: 0xa184ff, spread: 0.08, pierce: 0 },
-  void: { name: "VOID REPEATER", damage: 0.72, fireRate: 0.47, speed: 18, color: 0xfd6fbd, spread: 0.18, pierce: 0 },
+  pulse: { name: "PULSE CARBINE", damage: 1, fireRate: 1, speed: 20, color: 0x67f7de, spread: 0, pierce: 0, magazine: 30, reload: 1.55, projectiles: 1 },
+  nova: { name: "HEAVY MACHINE GUN", damage: 1.5, fireRate: 1.28, speed: 17, color: 0xffb451, spread: 0.04, pierce: 1, magazine: 48, reload: 2.2, projectiles: 1 },
+  arc: { name: "SNIPER ENERGY RIFLE", damage: 2.35, fireRate: 1.45, speed: 28, color: 0xa184ff, spread: 0.015, pierce: 2, magazine: 9, reload: 1.9, projectiles: 1 },
+  void: { name: "PLASMA RIFLE", damage: 0.72, fireRate: 0.47, speed: 18, color: 0xfd6fbd, spread: 0.18, pierce: 0, magazine: 40, reload: 1.8, projectiles: 1 },
+  shotgun: { name: "BREACH SHOTGUN", damage: 0.28, fireRate: 1.12, speed: 15, color: 0xff8557, spread: 0.31, pierce: 0, magazine: 8, reload: 1.85, projectiles: 8 },
+  dual: { name: "TWIN PISTOLS", damage: 0.52, fireRate: 0.38, speed: 22, color: 0x62bbff, spread: 0.07, pierce: 0, magazine: 36, reload: 1.65, projectiles: 2 },
+  laser: { name: "LASER CANNON", damage: 2.2, fireRate: 1.2, speed: 30, color: 0xff5478, spread: 0, pierce: 3, magazine: 16, reload: 2.15, projectiles: 1 },
+  rocket: { name: "ROCKET LAUNCHER", damage: 3.8, fireRate: 1.85, speed: 12, color: 0xffc857, spread: 0.025, pierce: 0, magazine: 5, reload: 2.45, projectiles: 1, projectileScale: 2, explosionRadius: 3.5 },
 };
 
 const CHARACTERS = {
@@ -73,6 +77,9 @@ export class ChaosGame {
     this.pointerKnown = false;
     this.mouseAimUntil = 0;
     this.keys = new Set();
+    this.unlockedWeapons = new Set(["pulse"]);
+    this.weaponAmmo = new Map();
+    this.weaponReloads = new Map();
     this.clock = new THREE.Clock();
     this.running = false;
     this.stage = "menu";
@@ -202,7 +209,7 @@ export class ChaosGame {
       position: new THREE.Vector3(0, 0, 0),
       health: 100, maxHealth: 100, speed: 7.3, damage: 22, fireRate: 0.56,
       regen: 0, armor: 0, crit: 0, projectileSplit: 0, blasts: 0, lightning: 0,
-      dash: new THREE.Vector3(), radius: 0.63, weapon: "pulse", character: "runner",
+      dash: new THREE.Vector3(), radius: 0.63, weapon: "pulse", character: "runner", ammo: 30, maxAmmo: 30, reloadTimer: 0,
     };
     const model = createPlayerModel(CHARACTERS.runner.color);
     this.playerGroup = model.group;
@@ -217,7 +224,7 @@ export class ChaosGame {
     this.muzzleTimer = 0;
     this.muzzleGeometry = new THREE.SphereGeometry(0.11, 8, 6);
     this.playerMuzzle = null;
-    this.setPlayerWeapon("pulse");
+    this.setPlayerWeapon("pulse", false);
     this.playerAura = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.035, 6, 28), new THREE.MeshBasicMaterial({ color: 0x62f5d2, transparent: true, opacity: 0.72 }));
     this.playerAura.rotation.x = Math.PI / 2;
     this.playerAura.position.y = 0.12;
@@ -228,8 +235,13 @@ export class ChaosGame {
     this.playerGroup.add(this.playerGlow);
   }
 
-  setPlayerWeapon(weaponId) {
+  setPlayerWeapon(weaponId, notify = true, preserveAmmo = true) {
+    if (!WEAPONS[weaponId]) return;
     if (this.playerWeapon) {
+      if (preserveAmmo) {
+        this.weaponAmmo.set(this.player.weapon, this.player.ammo);
+        this.weaponReloads.set(this.player.weapon, this.player.reloadTimer);
+      }
       this.playerGroup.remove(this.playerWeapon);
       for (const material of this.playerWeapon.userData.ownedMaterials || []) material.dispose();
     }
@@ -237,6 +249,11 @@ export class ChaosGame {
     this.playerWeapon = createWeaponModel(weaponId, CHARACTERS[this.player.character].color);
     this.playerWeapon.position.set(0.18, 1.27, -0.25);
     this.playerGroup.add(this.playerWeapon);
+    this.player.weapon = weaponId;
+    this.player.maxAmmo = WEAPONS[weaponId].magazine;
+    this.player.ammo = this.weaponAmmo.has(weaponId) ? this.weaponAmmo.get(weaponId) : this.player.maxAmmo;
+    this.player.reloadTimer = this.weaponReloads.get(weaponId) || 0;
+    this.weaponSwitchTimer = 0.34;
     this.playerMuzzle = new THREE.Mesh(
       this.muzzleGeometry,
       new THREE.MeshBasicMaterial({ color: WEAPONS[weaponId].color, toneMapped: false }),
@@ -244,16 +261,38 @@ export class ChaosGame {
     this.playerMuzzle.position.copy(this.playerWeapon.userData.muzzlePosition);
     this.playerMuzzle.visible = false;
     this.playerWeapon.add(this.playerMuzzle);
+    if (notify) this.callbacks.onWeaponChange?.(WEAPONS[weaponId]);
+  }
+
+  cycleWeapon(direction = 1) {
+    if (this.stage !== "playing") return;
+    const available = Object.keys(WEAPONS).filter((id) => this.unlockedWeapons.has(id));
+    if (available.length < 2) return;
+    const current = available.indexOf(this.player.weapon);
+    const next = (current + direction + available.length) % available.length;
+    this.setPlayerWeapon(available[next]);
+    this.callbacks.onSound?.("switch");
+    this.emitStats(true);
+  }
+
+  startReload() {
+    if (this.stage !== "playing" || this.player.reloadTimer > 0 || this.player.ammo === this.player.maxAmmo) return;
+    this.player.reloadTimer = WEAPONS[this.player.weapon].reload;
+    this.fireTimer = Math.max(this.fireTimer, 0.22);
+    this.callbacks.onSound?.("reload");
+    this.emitStats(true);
   }
 
   bindInput() {
     window.addEventListener("keydown", (event) => {
       const key = event.key.toLowerCase();
-      if (event.repeat && ["escape", "p", "shift"].includes(key)) return;
+      if (event.repeat && ["escape", "p", "shift", "q", "r"].includes(key)) return;
       this.keys.add(key);
       if ([" ", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) event.preventDefault();
       if (key === "escape" || key === "p") this.callbacks.onPauseRequest?.();
       if (key === "shift") this.tryDash();
+      if (key === "q") this.cycleWeapon();
+      if (key === "r") this.startReload();
     });
     window.addEventListener("keyup", (event) => this.keys.delete(event.key.toLowerCase()));
     window.addEventListener("blur", () => {
@@ -282,13 +321,15 @@ export class ChaosGame {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
   }
 
-  start({ weapon = "pulse", character = "runner" } = {}) {
+  start({ weapon = "pulse", character = "runner", unlockedWeapons = ["pulse"] } = {}) {
     this.clearRun();
     this.keys.clear();
     this.touchMove = null;
+    this.unlockedWeapons = new Set(unlockedWeapons.filter((id) => WEAPONS[id]));
     this.player.weapon = WEAPONS[weapon] ? weapon : "pulse";
+    this.unlockedWeapons.add(this.player.weapon);
     this.player.character = CHARACTERS[character] ? character : "runner";
-    this.setPlayerWeapon(this.player.weapon);
+    this.setPlayerWeapon(this.player.weapon, false, false);
     this.playerBodyMat.color.setHex(CHARACTERS[this.player.character].color);
     this.playerBodyMat.emissive.setHex(CHARACTERS[this.player.character].color);
     this.playerAccentMat.color.setHex(CHARACTERS[this.player.character].color);
@@ -341,6 +382,8 @@ export class ChaosGame {
     this.projectiles.length = 0;
     this.hostileShots.length = 0;
     this.particles.length = 0;
+    this.weaponAmmo.clear();
+    this.weaponReloads.clear();
     this.elapsed = 0;
     this.lastUiTime = 0;
     this.wave = 1;
@@ -512,6 +555,9 @@ export class ChaosGame {
     this.playerWeapon.rotation.x = (movement.lengthSq() > 0.01 ? Math.sin(this.elapsed * 13) * 0.035 : 0) + this.weaponRecoil * 0.09;
     this.weaponRecoil = Math.max(0, this.weaponRecoil - delta * 8);
     this.playerWeapon.position.z = -0.25 + this.weaponRecoil * 0.1;
+    this.weaponSwitchTimer = Math.max(0, this.weaponSwitchTimer - delta);
+    const switchProgress = 1 - this.weaponSwitchTimer / 0.34;
+    this.playerWeapon.position.y = 1.27 - Math.sin(Math.PI * switchProgress) * 0.15;
     if (this.playerWeapon.userData.bolt) this.playerWeapon.userData.bolt.rotation.x = -0.12 + this.weaponRecoil * 0.28;
     this.muzzleTimer = Math.max(0, this.muzzleTimer - delta);
     this.playerMuzzle.visible = this.muzzleTimer > 0;
@@ -532,8 +578,21 @@ export class ChaosGame {
   }
 
   updateFire(delta) {
+    if (this.player.reloadTimer > 0) {
+      this.player.reloadTimer = Math.max(0, this.player.reloadTimer - delta);
+      if (this.player.reloadTimer === 0) {
+        this.player.ammo = this.player.maxAmmo;
+        this.callbacks.onSound?.("reloadComplete");
+        this.emitStats(true);
+      }
+      return;
+    }
     this.fireTimer -= delta;
     if (this.fireTimer > 0) return;
+    if (this.player.ammo <= 0) {
+      this.startReload();
+      return;
+    }
     const manualAim = this.pointerKnown && this.elapsed < this.mouseAimUntil;
     const target = manualAim ? null : this.nearestEnemy();
     if (!manualAim && !target) return;
@@ -543,9 +602,12 @@ export class ChaosGame {
     this.weaponRecoil = 1;
     this.muzzleTimer = 0.055;
     this.playerMuzzle.material.color.setHex(weapon.color);
-    const shots = 1 + this.player.projectileSplit * 2;
+    const shots = weapon.projectiles * (1 + this.player.projectileSplit * 2);
+    const spreadStep = weapon.projectiles > 1 ? weapon.spread / Math.max(1, shots - 1) : 0;
     for (let i = 0; i < shots; i += 1) {
-      const offset = (i - (shots - 1) / 2) * (0.13 + weapon.spread);
+      const pelletSpread = (i - (shots - 1) / 2) * spreadStep;
+      const weaponSpread = weapon.projectiles === 1 ? (Math.random() - 0.5) * weapon.spread : 0;
+      const offset = pelletSpread + weaponSpread;
       const direction = base.clone().applyAxisAngle(this.upAxis, offset).normalize();
       this.createProjectile(
         this.player.position,
@@ -556,8 +618,10 @@ export class ChaosGame {
         this.player.weapon,
       );
     }
+    this.player.ammo -= 1;
     this.fireTimer = this.player.fireRate * weapon.fireRate * (this.overdriveTimer > 0 ? 0.68 : 1);
-    this.callbacks.onSound?.("shoot");
+    this.callbacks.onSound?.(`shoot-${this.player.weapon}`);
+    if (this.player.ammo === 0) this.startReload();
   }
 
   spawnWaveEnemy() {
@@ -744,9 +808,13 @@ export class ChaosGame {
     mesh.position.set(position.x + direction.x * 0.85, 0.93, position.z + direction.z * 0.85);
     shot.direction.copy(direction);
     mesh.rotation.set(0, Math.atan2(-direction.x, -direction.z), 0);
+    shot.core.scale.setScalar(weapon.projectileScale || 1);
+    shot.trail.scale.set(1, 1, weapon.projectileScale || 1);
     shot.speed = weapon.speed;
     shot.damage = damage;
     shot.pierce = pierce;
+    shot.explosionRadius = weapon.explosionRadius || 0;
+    shot.weaponId = weaponId;
     shot.life = 1.7;
     this.projectiles.push(shot);
   }
@@ -799,6 +867,7 @@ export class ChaosGame {
             enemy.flashTimer = 0.08;
             this.callbacks.onSound?.("hit");
             if (enemy.health <= 0) this.killEnemy(enemy);
+            if (shot.explosionRadius > 0) this.explodeShot(shot, enemy);
             if (shot.pierce > 0) shot.pierce -= 1;
             else remove = true;
             break;
@@ -815,6 +884,22 @@ export class ChaosGame {
         }
       }
     }
+  }
+
+  explodeShot(shot, directHit) {
+    const position = shot.mesh.position;
+    const radiusSquared = shot.explosionRadius * shot.explosionRadius;
+    for (let index = this.enemies.length - 1; index >= 0; index -= 1) {
+      const enemy = this.enemies[index];
+      if (!enemy.active || enemy === directHit || enemy.mesh.position.distanceToSquared(position) > radiusSquared) continue;
+      enemy.health -= shot.damage * 0.58;
+      enemy.material.emissiveIntensity = 1.1;
+      enemy.flashTimer = 0.08;
+      if (enemy.health <= 0) this.killEnemy(enemy);
+    }
+    for (let particle = 0; particle < 10; particle += 1) this.spawnParticle(position, 0xffc857, 0.9);
+    this.addShockwave(0xffc857, shot.explosionRadius, position);
+    this.shake = Math.max(this.shake, 0.32);
   }
 
   killEnemy(enemy) {
@@ -988,10 +1073,10 @@ export class ChaosGame {
     }
   }
 
-  addShockwave(color, radius) {
+  addShockwave(color, radius, center = this.player.position) {
     const ring = new THREE.Mesh(new THREE.RingGeometry(radius - 0.06, radius, 48), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, side: THREE.DoubleSide }));
     ring.rotation.x = -Math.PI / 2;
-    ring.position.copy(this.player.position);
+    ring.position.copy(center);
     ring.position.y = 0.12;
     this.scene.add(ring);
     window.setTimeout(() => {
@@ -1061,6 +1146,11 @@ export class ChaosGame {
       streakTime: this.streakTimer,
       overdrive: this.overdriveTimer,
       overdriveMax: 12,
+      weaponName: WEAPONS[this.player.weapon].name,
+      ammo: this.player.ammo,
+      maxAmmo: this.player.maxAmmo,
+      reload: this.player.reloadTimer,
+      reloadMax: WEAPONS[this.player.weapon].reload,
       boss: boss ? { health: boss.health, maxHealth: boss.maxHealth } : null,
     }, force);
   }

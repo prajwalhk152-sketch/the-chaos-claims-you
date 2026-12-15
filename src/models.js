@@ -274,11 +274,14 @@ function createHand(parent, x, y, z, material) {
 export function createWeaponModel(weaponId, accentColor) {
   const group = new THREE.Group();
   const mats = materials(0x293744, accentColor);
-  const heavy = weaponId === "nova";
-  const long = weaponId === "arc";
-  const compact = weaponId === "void";
-  const receiverWidth = heavy ? 0.3 : compact ? 0.22 : 0.25;
-  const barrelLength = long ? 0.72 : heavy ? 0.48 : 0.58;
+  const heavy = ["nova", "laser", "rocket"].includes(weaponId);
+  const long = ["arc", "laser"].includes(weaponId);
+  const compact = ["void", "dual"].includes(weaponId);
+  const shotgun = weaponId === "shotgun";
+  const dual = weaponId === "dual";
+  const rocket = weaponId === "rocket";
+  const receiverWidth = rocket ? 0.38 : dual ? 0.36 : heavy ? 0.3 : compact ? 0.22 : 0.25;
+  const barrelLength = long ? 0.72 : rocket ? 0.42 : shotgun ? 0.4 : heavy ? 0.48 : 0.58;
 
   addMesh(group, armorBox(receiverWidth, 0.2, 0.47, 0.035), mats.armor, [0, 0, 0], [1, 1, 1]);
   addMesh(group, armorBox(receiverWidth * 0.88, 0.095, 0.3, 0.02), mats.trim, [0, 0.105, -0.035], [1, 1, 1]);
@@ -286,9 +289,9 @@ export function createWeaponModel(weaponId, accentColor) {
   addMesh(group, armorBox(0.08, 0.055, 0.35, 0.012), mats.trim, [0, 0.14, -0.13], [1, 1, 1]);
   addMesh(group, armorBox(0.1, 0.07, 0.24, 0.018), mats.accent, [0, 0.035, -0.12], [1, 1, 1]);
 
-  const barrelCount = heavy ? 2 : 1;
+  const barrelCount = rocket ? 1 : heavy || shotgun || dual ? 2 : 1;
   for (let index = 0; index < barrelCount; index += 1) {
-    const side = barrelCount === 1 ? 0 : (index - 0.5) * 0.14;
+    const side = barrelCount === 1 ? 0 : (index - 0.5) * (dual ? 0.22 : 0.14);
     const barrel = addMesh(
       group,
       cylinder(0.052, heavy ? 0.078 : 0.06, barrelLength, 10),
@@ -316,6 +319,17 @@ export function createWeaponModel(weaponId, accentColor) {
   if (long) {
     addMesh(group, armorBox(0.11, 0.1, 0.31, 0.02), mats.dark, [0, 0.25, 0.15], [1, 1, 1]);
     addMesh(group, cylinder(0.085, 0.07, 0.2, 8), mats.trim, [0, 0.25, 0.15], [1, 1, 1], [-Math.PI / 2, 0, 0]);
+    if (weaponId === "laser") addMesh(group, cylinder(0.095, 0.095, 0.42, 8), mats.accent, [0, 0.12, -0.12], [1, 1, 1], [-Math.PI / 2, 0, 0]);
+  } else if (rocket) {
+    addMesh(group, cylinder(0.15, 0.18, 0.76, 10), mats.armor, [0, 0.04, -0.18], [1, 1, 1], [-Math.PI / 2, 0, 0]);
+    addMesh(group, armorBox(0.34, 0.18, 0.22, 0.035), mats.accent, [0, 0.18, -0.1], [1, 1, 1]);
+  } else if (shotgun) {
+    addMesh(group, armorBox(0.16, 0.08, 0.27, 0.02), mats.dark, [0, -0.11, -0.29], [1, 1, 1]);
+    addMesh(group, armorBox(0.08, 0.14, 0.16, 0.02), mats.accent, [0, 0.02, 0.16], [1, 1, 1]);
+  } else if (dual) {
+    for (const side of [-1, 1]) {
+      addMesh(group, armorBox(0.12, 0.18, 0.17, 0.025), mats.dark, [side * 0.2, -0.16, 0.17], [1, 1, 1]);
+    }
   } else if (compact) {
     addMesh(group, armorBox(0.1, 0.09, 0.2, 0.02), mats.accent, [0.16, 0.02, -0.12], [1, 1, 1]);
   } else {

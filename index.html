@@ -39,10 +39,19 @@
           <div class="streak-label"><span id="streak-caption">KILL STREAK</span><strong id="streak-value">0 / 4</strong></div>
           <div class="streak-track"><div id="streak-fill"></div></div>
         </div>
+        <div id="weapon-panel" class="weapon-panel">
+          <div class="weapon-panel-title"><span>ACTIVE WEAPON</span><strong id="weapon-name">PULSE CARBINE</strong></div>
+          <div class="ammo-row"><strong id="ammo-count">30</strong><span>/ <span id="max-ammo">30</span></span></div>
+          <div class="reload-track"><div id="reload-fill"></div></div>
+          <button id="reload-button" class="reload-button">RELOAD <kbd>R</kbd></button>
+        </div>
         <div id="toast" class="toast"></div>
         <div id="touch-controls" class="touch-controls">
           <div id="joystick" class="joystick"><div id="joystick-knob"></div><span>MOVE</span></div>
-          <button id="dash-button" class="dash-button">DASH</button>
+          <div class="touch-actions">
+            <button id="weapon-cycle-button" class="weapon-cycle-button">SWAP</button>
+            <button id="dash-button" class="dash-button">DASH</button>
+          </div>
         </div>
       </div>
 
@@ -54,7 +63,7 @@
             <div class="title-sub">EVOLVE OR DIE</div>
             <p class="menu-copy">The swarm never stops.<br />Neither should you.</p>
             <button id="play-button" class="primary-button"><span>ENTER THE ARENA</span><b>→</b></button>
-            <div class="control-hint"><span class="keycap">W</span><span class="keycap">A</span><span class="keycap">S</span><span class="keycap">D</span> MOVE <i>·</i> MOUSE AIM <i>·</i> AUTO-FIRE</div>
+            <div class="control-hint"><span class="keycap">W</span><span class="keycap">A</span><span class="keycap">S</span><span class="keycap">D</span> MOVE <i>·</i> MOUSE AIM <i>·</i> AUTO-FIRE <i>·</i> Q SWAP <i>·</i> R RELOAD</div>
           </div>
           <div class="menu-side">
             <div class="hero-art">
@@ -73,7 +82,7 @@
         </div>
         <div class="menu-footer">
           <span>CHAOS RUN <b>v1.0</b></span>
-          <div class="menu-actions"><button id="collection-button" class="text-button">ARMORY <span id="unlock-count">01 / 04</span></button><button id="sound-button" class="text-button">SOUND: ON</button><button id="settings-button" class="text-button">SETTINGS</button></div>
+          <div class="menu-actions"><button id="collection-button" class="text-button">ARMORY <span id="unlock-count">01 / 08</span></button><button id="sound-button" class="text-button">SOUND: ON</button><button id="settings-button" class="text-button">SETTINGS</button></div>
           <span>NO RUN IS THE SAME <b>✳</b></span>
         </div>
       </section>
