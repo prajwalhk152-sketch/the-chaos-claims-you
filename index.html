@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#080b12" />
+    <meta name="description" content="Survive the swarm. Evolve beyond the chaos. An endless neon arena survival game." />
+    <title>CHAOS RUN: Evolve or Die</title>
+    <link rel="stylesheet" href="/src/style.css" />
+    <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
+  </head>
+  <body>
+    <main id="game-shell">
+      <canvas id="game-canvas" aria-label="CHAOS RUN game arena"></canvas>
+      <div class="vignette"></div>
+      <div id="hud" class="hud hidden">
+        <div class="hud-top">
+          <div class="player-status">
+            <div class="level-badge"><span>LVL</span><strong id="level-value">1</strong></div>
+            <div class="bars">
+              <div class="bar-label"><span>VITALS</span><span id="health-text">100 / 100</span></div>
+              <div class="bar-track health-track"><div id="health-fill" class="bar-fill"></div></div>
+              <div class="bar-label xp-label"><span>EVOLUTION</span><span id="xp-text">0 / 30</span></div>
+              <div class="bar-track xp-track"><div id="xp-fill" class="bar-fill"></div></div>
+            </div>
+          </div>
+          <div class="run-stats">
+            <div class="stat"><span class="stat-caption">SURVIVED</span><strong id="timer-value">00:00</strong></div>
+            <div class="stat"><span class="stat-caption">ELIMINATED</span><strong id="kills-value">0</strong></div>
+            <div class="stat wave-stat"><span class="stat-caption">WAVE</span><strong id="wave-value">01</strong></div>
+          </div>
+          <button id="pause-button" class="icon-button pause-button" aria-label="Pause game"><span></span><span></span></button>
+        </div>
+        <div id="boss-wrap" class="boss-wrap hidden">
+          <div class="boss-label"><span>☠</span> ARENA OVERLORD <span id="boss-name">THE RAVAGER</span></div>
+          <div class="boss-track"><div id="boss-fill"></div></div>
+        </div>
+        <div id="toast" class="toast"></div>
+        <div id="touch-controls" class="touch-controls">
+          <div id="joystick" class="joystick"><div id="joystick-knob"></div><span>MOVE</span></div>
+          <button id="dash-button" class="dash-button">DASH</button>
+        </div>
+      </div>
+
+      <section id="main-menu" class="screen">
+        <div class="menu-layout">
+          <div class="brand-block">
+            <div class="eyebrow"><span class="eyebrow-line"></span> A SURVIVAL EVOLUTION</div>
+            <h1>CHAOS<br /><em>RUN</em><span class="title-mark">®</span></h1>
+            <div class="title-sub">EVOLVE OR DIE</div>
+            <p class="menu-copy">The swarm never stops.<br />Neither should you.</p>
+            <button id="play-button" class="primary-button"><span>ENTER THE ARENA</span><b>→</b></button>
+            <div class="control-hint"><span class="keycap">W</span><span class="keycap">A</span><span class="keycap">S</span><span class="keycap">D</span> MOVE <i>·</i> MOUSE AIM <i>·</i> AUTO-FIRE</div>
+          </div>
+          <div class="menu-side">
+            <div class="hero-art">
+              <div class="hero-orbit orbit-one"></div><div class="hero-orbit orbit-two"></div>
+              <div class="hero-glow"></div>
+              <div class="hero-silhouette"><span></span></div>
+              <div class="hero-caption">SUBJECT 01 <b>THE RUNNER</b></div>
+            </div>
+            <div class="record-card">
+              <div><span class="card-label">PERSONAL BEST</span><strong id="best-time">00:00</strong></div>
+              <div class="record-divider"></div>
+              <div><span class="card-label">TOTAL KILLS</span><strong id="total-kills">0</strong></div>
+              <div class="record-rank">// KEEP PUSHING</div>
+            </div>
+          </div>
+        </div>
+        <div class="menu-footer">
+          <span>CHAOS RUN <b>v1.0</b></span>
+          <div class="menu-actions"><button id="collection-button" class="text-button">ARMORY <span id="unlock-count">01 / 04</span></button><button id="sound-button" class="text-button">SOUND: ON</button><button id="settings-button" class="text-button">SETTINGS</button></div>
+          <span>NO RUN IS THE SAME <b>✳</b></span>
+        </div>
+      </section>
+
+      <section id="pause-screen" class="screen overlay-screen hidden">
+        <div class="modal-card compact-card">
+          <div class="eyebrow">TAKE A BREATHER</div><h2>RUN <em>PAUSED</em></h2>
+          <p>The swarm can wait.<br />For a little while.</p>
+          <button id="resume-button" class="primary-button"><span>BACK TO IT</span><b>→</b></button>
+          <button id="quit-button" class="secondary-button">END THIS RUN</button>
+        </div>
+      </section>
+
+      <section id="upgrade-screen" class="screen overlay-screen hidden">
+        <div class="upgrade-heading"><div class="eyebrow"><span class="eyebrow-line"></span> ADAPTATION DETECTED</div><h2>CHOOSE YOUR <em>EVOLUTION</em></h2><p>The swarm is closing in. Pick one.</p></div>
+        <div id="upgrade-cards" class="upgrade-cards"></div>
+        <div class="upgrade-foot">EVOLUTION <span id="upgrade-level">02</span> <i>·</i> CHOOSE WISELY</div>
+      </section>
+
+      <section id="gameover-screen" class="screen overlay-screen hidden">
+        <div class="modal-card result-card">
+          <div class="eyebrow"><span class="danger-dot"></span> SIGNAL LOST</div><h2>THE CHAOS<br /><em>CLAIMS YOU.</em></h2>
+          <div class="result-grid"><div><span>TIME SURVIVED</span><strong id="result-time">00:00</strong></div><div><span>ENEMIES DOWN</span><strong id="result-kills">0</strong></div><div><span>EVOLUTION</span><strong id="result-level">01</strong></div></div>
+          <div id="new-record" class="new-record hidden">✦ NEW PERSONAL BEST ✦</div>
+          <button id="retry-button" class="primary-button"><span>RUN IT BACK</span><b>↻</b></button>
+          <button id="reward-revive-button" class="secondary-button hidden">REVIVE <span>WATCH AD</span></button>
+          <button id="menu-button" class="text-button">BACK TO BASE</button>
+        </div>
+      </section>
+
+      <section id="collection-screen" class="screen overlay-screen hidden">
+        <div class="modal-card collection-card">
+          <button id="collection-close" class="close-button" aria-label="Close armory">×</button>
+          <div class="eyebrow">FIELD OPERATIVE DATABASE</div><h2>YOUR <em>ARMORY</em></h2>
+          <p>Every run earns your next advantage.</p>
+          <div id="collection-list" class="collection-list"></div>
+        </div>
+      </section>
+
+      <section id="settings-screen" class="screen overlay-screen hidden">
+        <div class="modal-card compact-card">
+          <button id="settings-close" class="close-button" aria-label="Close settings">×</button>
+          <div class="eyebrow">MAKE IT YOURS</div><h2>SETTINGS</h2>
+          <p>Sound and arena controls.</p>
+          <button id="settings-sound-button" class="setting-row"><span>GAME AUDIO</span><strong>ON</strong></button>
+          <div class="setting-row"><span>GRAPHICS</span><strong>OPTIMIZED</strong></div>
+        </div>
+      </section>
+      <div id="loading-screen" class="loading-screen"><div class="loader-mark"></div><span>PREPARING THE ARENA</span><div class="loading-track"><i></i></div></div>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
