@@ -73,13 +73,28 @@ export class ChaosGame {
     this.shake = 0;
     this.effectsTimer = { blast: 0, lightning: 0 };
     this.projectiles = [];
+    this.projectilePool = [];
     this.hostileShots = [];
+    this.hostileShotPool = [];
     this.enemies = [];
     this.crystals = [];
+    this.crystalPool = [];
     this.particles = [];
+    this.particlePool = [];
+    this.movement = new THREE.Vector3();
+    this.cameraTarget = new THREE.Vector3();
+    this.cameraLook = new THREE.Vector3();
+    this.cameraOffset = new THREE.Vector3(0, 16, 14);
+    this.cameraLookOffset = new THREE.Vector3(0, 0.35, -1);
+    this.crystalTarget = new THREE.Vector3();
+    this.upAxis = new THREE.Vector3(0, 1, 0);
     this.elapsed = 0;
+    this.lastUiTime = 0;
     this.wave = 1;
     this.kills = 0;
+    this.streak = 0;
+    this.streakTimer = 0;
+    this.overdriveTimer = 0;
     this.level = 1;
     this.xp = 0;
     this.xpNext = 30;
@@ -89,10 +104,23 @@ export class ChaosGame {
     this.dashCooldown = 0;
     this.invulnerable = 0;
     this.pickupMaterial = makeMaterial(0x70f6d2, 0x70f6d2, 1.4);
-    this.enemyGeometry = new THREE.IcosahedronGeometry(0.7, 0);
+    this.enemyGeometries = {
+      runner: new THREE.IcosahedronGeometry(0.64, 0),
+      stalker: new THREE.DodecahedronGeometry(0.72, 0),
+      brute: new THREE.IcosahedronGeometry(1.08, 0),
+      spitter: new THREE.ConeGeometry(0.7, 1.25, 5),
+      boss: new THREE.IcosahedronGeometry(1.35, 1),
+    };
+    this.enemyAuraGeometries = Object.fromEntries(
+      Object.entries(ENEMY_TYPES).map(([type, data]) => [type, new THREE.TorusGeometry(data.radius * 1.25, 0.035, 4, 20)]),
+    );
     this.projectileGeometry = new THREE.IcosahedronGeometry(0.16, 0);
     this.crystalGeometry = new THREE.OctahedronGeometry(0.34, 0);
     this.particleGeometry = new THREE.IcosahedronGeometry(0.11, 0);
+    this.projectileMaterials = Object.fromEntries(
+      Object.entries(WEAPONS).map(([id, weapon]) => [id, new THREE.MeshBasicMaterial({ color: weapon.color, toneMapped: false })]),
+    );
+    this.hostileProjectileMaterial = new THREE.MeshBasicMaterial({ color: 0x69ff9c, toneMapped: false });
     this.sharedFloorMaterials = [makeMaterial(0x151b27, 0x102834, 0.16), makeMaterial(0x19202c, 0x181239, 0.16)];
     this.buildWorld();
     this.buildPlayer();
@@ -171,12 +199,44 @@ export class ChaosGame {
     const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.39, 0.72, 3, 7), this.playerBodyMat);
     body.position.y = 0.91;
     this.playerGroup.add(body);
+    this.playerBody = body;
     const visor = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.17, 0.18), this.playerAccentMat);
     visor.position.set(0, 1.26, -0.2);
     this.playerGroup.add(visor);
-    const weapon = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.17, 0.72), makeMaterial(0x202c38, 0x4ca998, 0.55));
+    const armorMat = makeMaterial(0x263542, 0x1b5b5c, 0.48, 0.38);
+    for (const side of [-1, 1]) {
+      const shoulder = new THREE.Mesh(new THREE.IcosahedronGeometry(0.24, 0), armorMat);
+      shoulder.position.set(side * 0.39, 1.02, -0.02);
+      shoulder.scale.set(1, 0.82, 0.9);
+      this.playerGroup.add(shoulder);
+    }
+    const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.5, 0.27), armorMat);
+    backpack.position.set(0, 0.99, 0.35);
+    this.playerGroup.add(backpack);
+    this.playerLegs = [];
+    for (const side of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.47, 0.24), armorMat);
+      leg.position.set(side * 0.18, 0.35, 0.015);
+      this.playerGroup.add(leg);
+      this.playerLegs.push(leg);
+    }
+    const weapon = new THREE.Group();
+    const weaponBody = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.17, 0.72), armorMat);
+    const weaponCore = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.48), this.playerAccentMat);
+    weaponCore.position.set(0, 0.04, -0.04);
+    weapon.add(weaponBody, weaponCore);
     weapon.position.set(0.35, 0.94, -0.23);
     this.playerGroup.add(weapon);
+    this.playerWeapon = weapon;
+    this.weaponRecoil = 0;
+    this.muzzleTimer = 0;
+    this.playerMuzzle = new THREE.Mesh(
+      new THREE.SphereGeometry(0.09, 6, 4),
+      new THREE.MeshBasicMaterial({ color: 0x70f6d2, toneMapped: false }),
+    );
+    this.playerMuzzle.position.set(0.35, 0.99, -0.64);
+    this.playerMuzzle.visible = false;
+    this.playerGroup.add(this.playerMuzzle);
     this.playerAura = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.035, 6, 28), new THREE.MeshBasicMaterial({ color: 0x62f5d2, transparent: true, opacity: 0.72 }));
     this.playerAura.rotation.x = Math.PI / 2;
     this.playerAura.position.y = 0.12;
@@ -190,12 +250,17 @@ export class ChaosGame {
   bindInput() {
     window.addEventListener("keydown", (event) => {
       const key = event.key.toLowerCase();
+      if (event.repeat && ["escape", "p", "shift"].includes(key)) return;
       this.keys.add(key);
       if ([" ", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) event.preventDefault();
       if (key === "escape" || key === "p") this.callbacks.onPauseRequest?.();
       if (key === "shift") this.tryDash();
     });
     window.addEventListener("keyup", (event) => this.keys.delete(event.key.toLowerCase()));
+    window.addEventListener("blur", () => {
+      this.keys.clear();
+      this.touchMove = null;
+    });
     this.canvas.addEventListener("pointermove", (event) => {
       if (this.stage !== "playing") return;
       this.mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
@@ -220,16 +285,23 @@ export class ChaosGame {
 
   start({ weapon = "pulse", character = "runner" } = {}) {
     this.clearRun();
+    this.keys.clear();
+    this.touchMove = null;
     this.player.weapon = WEAPONS[weapon] ? weapon : "pulse";
     this.player.character = CHARACTERS[character] ? character : "runner";
     this.playerBodyMat.color.setHex(CHARACTERS[this.player.character].color);
     this.playerBodyMat.emissive.setHex(CHARACTERS[this.player.character].color);
     this.playerAura.material.color.setHex(CHARACTERS[this.player.character].color);
+    this.playerGlow.color.setHex(CHARACTERS[this.player.character].color);
     this.player.health = this.player.maxHealth;
     this.player.position.set(0, 0, 0);
     this.pointerKnown = false;
     this.mouseAimUntil = 0;
     this.playerGroup.position.set(0, 0, 0);
+    this.playerGroup.rotation.set(0, 0, 0);
+    this.playerBody.rotation.set(0, 0, 0);
+    this.playerLegs.forEach((leg) => leg.rotation.set(0, 0, 0));
+    this.playerWeapon.rotation.set(0, 0, 0);
     this.stage = "playing";
     this.running = true;
     this.clock.getDelta();
@@ -238,19 +310,41 @@ export class ChaosGame {
   }
 
   clearRun() {
-    this.enemies.forEach((enemy) => this.removeEnemy(enemy));
-    this.crystals.forEach((item) => this.scene.remove(item.mesh));
-    this.projectiles.forEach((item) => this.scene.remove(item.mesh));
-    this.hostileShots.forEach((item) => this.scene.remove(item.mesh));
-    this.particles.forEach((item) => this.scene.remove(item.mesh));
+    for (const enemy of this.enemies) {
+      this.removeEnemy(enemy);
+      this.scene.remove(enemy.mesh);
+      enemy.material.dispose();
+      enemy.aura.material.dispose();
+    }
+    for (const item of this.crystals) {
+      item.mesh.visible = false;
+      this.crystalPool.push(item);
+    }
+    for (const item of this.projectiles) {
+      item.mesh.visible = false;
+      item.hit.clear();
+      this.projectilePool.push(item);
+    }
+    for (const item of this.hostileShots) {
+      item.mesh.visible = false;
+      this.hostileShotPool.push(item);
+    }
+    for (const item of this.particles) {
+      item.mesh.visible = false;
+      this.particlePool.push(item);
+    }
     this.enemies.length = 0;
     this.crystals.length = 0;
     this.projectiles.length = 0;
     this.hostileShots.length = 0;
     this.particles.length = 0;
     this.elapsed = 0;
+    this.lastUiTime = 0;
     this.wave = 1;
     this.kills = 0;
+    this.streak = 0;
+    this.streakTimer = 0;
+    this.overdriveTimer = 0;
     this.level = 1;
     this.xp = 0;
     this.xpNext = 30;
@@ -260,6 +354,10 @@ export class ChaosGame {
     this.effectsTimer.blast = 0;
     this.effectsTimer.lightning = 0;
     this.player.maxHealth = 100;
+    this.player.dash.set(0, 0, 0);
+    this.weaponRecoil = 0;
+    this.muzzleTimer = 0;
+    this.playerMuzzle.visible = false;
     this.player.speed = 7.3;
     this.player.damage = 22;
     this.player.fireRate = 0.56;
@@ -272,12 +370,21 @@ export class ChaosGame {
     this.invulnerable = 0;
     this.dashCooldown = 0;
     this.shake = 0;
+    this.playerAura.scale.setScalar(1);
+    this.playerAura.material.color.setHex(CHARACTERS[this.player.character].color);
+    this.playerGlow.color.setHex(CHARACTERS[this.player.character].color);
+    this.playerGlow.intensity = 8;
+    this.changeBiome(0);
   }
 
   setStage(stage) {
     this.stage = stage;
     this.running = stage === "playing";
     if (stage === "playing") this.clock.getDelta();
+    else {
+      this.keys.clear();
+      this.touchMove = null;
+    }
     this.callbacks.onStage?.(stage);
   }
 
@@ -290,6 +397,11 @@ export class ChaosGame {
     this.callbacks.onLevel?.(this.level);
     this.setStage("playing");
     this.emitStats(true);
+    if (this.xp >= this.xpNext) {
+      this.xp -= this.xpNext;
+      this.xpNext = Math.round(this.xpNext * 1.3 + 9);
+      this.levelUp();
+    }
   }
 
   pause() {
@@ -337,6 +449,17 @@ export class ChaosGame {
     this.wave = Math.max(1, Math.floor(this.elapsed / 34) + 1);
     this.invulnerable = Math.max(0, this.invulnerable - delta);
     this.dashCooldown = Math.max(0, this.dashCooldown - delta);
+    this.streakTimer = Math.max(0, this.streakTimer - delta);
+    if (this.streakTimer === 0) this.streak = 0;
+    if (this.overdriveTimer > 0) {
+      this.overdriveTimer = Math.max(0, this.overdriveTimer - delta);
+      if (this.overdriveTimer === 0) {
+        this.playerAura.material.color.setHex(CHARACTERS[this.player.character].color);
+        this.playerGlow.color.setHex(CHARACTERS[this.player.character].color);
+        this.playerGlow.intensity = 8;
+        this.callbacks.onOverdrive?.(false);
+      }
+    }
     this.player.health = Math.min(this.player.maxHealth, this.player.health + this.player.regen * delta);
     this.movePlayer(delta);
     this.updateEnemies(delta);
@@ -360,14 +483,18 @@ export class ChaosGame {
   movePlayer(delta) {
     const x = Number(this.keys.has("d") || this.keys.has("arrowright")) - Number(this.keys.has("a") || this.keys.has("arrowleft"));
     const z = Number(this.keys.has("s") || this.keys.has("arrowdown")) - Number(this.keys.has("w") || this.keys.has("arrowup"));
-    const movement = new THREE.Vector3(x, 0, z);
+    const movement = this.movement.set(x, 0, z);
     if (this.touchMove) movement.add(this.touchMove);
     if (movement.lengthSq() > 0) {
       movement.normalize();
-      const velocity = this.player.speed * delta;
+      const velocity = this.player.speed * (this.overdriveTimer > 0 ? 1.18 : 1) * delta;
       this.player.position.addScaledVector(movement, velocity);
       this.playerGroup.rotation.y = Math.atan2(movement.x, movement.z);
     }
+    const stride = movement.lengthSq() > 0.01 ? Math.sin(this.elapsed * 13) * 0.58 : 0;
+    this.playerLegs[0].rotation.x = stride;
+    this.playerLegs[1].rotation.x = -stride;
+    this.playerBody.rotation.z = movement.lengthSq() > 0.01 ? Math.sin(this.elapsed * 6.5) * 0.045 : 0;
     if (this.player.dash.lengthSq() > 0.2) {
       this.player.position.addScaledVector(this.player.dash, delta);
       this.player.dash.multiplyScalar(Math.exp(-8 * delta));
@@ -379,6 +506,11 @@ export class ChaosGame {
     this.playerGroup.position.y = 0.08 + Math.sin(this.elapsed * 5) * 0.055;
     this.playerAura.rotation.z += delta * 0.8;
     this.playerAura.material.opacity = this.invulnerable > 0 && Math.floor(this.elapsed * 15) % 2 === 0 ? 0.16 : 0.72;
+    this.playerWeapon.rotation.x = movement.lengthSq() > 0.01 ? Math.sin(this.elapsed * 13) * 0.035 : 0;
+    this.weaponRecoil = Math.max(0, this.weaponRecoil - delta * 8);
+    this.playerWeapon.position.z = -0.23 + this.weaponRecoil * 0.1;
+    this.muzzleTimer = Math.max(0, this.muzzleTimer - delta);
+    this.playerMuzzle.visible = this.muzzleTimer > 0;
   }
 
   getAimDirection() {
@@ -404,13 +536,23 @@ export class ChaosGame {
     const weapon = WEAPONS[this.player.weapon];
     const base = this.getAimDirection();
     this.playerGroup.rotation.y = Math.atan2(base.x, base.z);
+    this.weaponRecoil = 1;
+    this.muzzleTimer = 0.055;
+    this.playerMuzzle.material.color.setHex(weapon.color);
     const shots = 1 + this.player.projectileSplit * 2;
     for (let i = 0; i < shots; i += 1) {
       const offset = (i - (shots - 1) / 2) * (0.13 + weapon.spread);
-      const direction = base.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), offset).normalize();
-      this.createProjectile(this.player.position, direction, weapon, this.player.damage * weapon.damage, weapon.pierce);
+      const direction = base.clone().applyAxisAngle(this.upAxis, offset).normalize();
+      this.createProjectile(
+        this.player.position,
+        direction,
+        weapon,
+        this.player.damage * weapon.damage * (this.overdriveTimer > 0 ? 1.18 : 1),
+        weapon.pierce,
+        this.player.weapon,
+      );
     }
-    this.fireTimer = this.player.fireRate * weapon.fireRate;
+    this.fireTimer = this.player.fireRate * weapon.fireRate * (this.overdriveTimer > 0 ? 0.68 : 1);
     this.callbacks.onSound?.("shoot");
   }
 
@@ -437,17 +579,18 @@ export class ChaosGame {
       this.activateEnemy(dormant, type);
       return;
     }
-    const material = makeMaterial(ENEMY_TYPES[type].color, ENEMY_TYPES[type].color, type === "boss" ? 0.9 : 0.42, 0.44);
-    const mesh = new THREE.Mesh(this.enemyGeometry, material);
+    const glow = type === "boss" ? 0.9 : 0.42;
+    const material = makeMaterial(ENEMY_TYPES[type].color, ENEMY_TYPES[type].color, glow, 0.44);
+    const mesh = new THREE.Mesh(this.enemyGeometries[type], material);
     const angle = Math.random() * Math.PI * 2;
     const radius = 24 + Math.random() * 3;
     mesh.position.set(this.player.position.x + Math.cos(angle) * radius, 0.85, this.player.position.z + Math.sin(angle) * radius);
-    const aura = new THREE.Mesh(new THREE.TorusGeometry(ENEMY_TYPES[type].radius * 1.12, 0.035, 4, 20), new THREE.MeshBasicMaterial({ color: ENEMY_TYPES[type].color, transparent: true, opacity: 0.48 }));
+    const aura = new THREE.Mesh(this.enemyAuraGeometries[type], new THREE.MeshBasicMaterial({ color: ENEMY_TYPES[type].color, transparent: true, opacity: 0.48 }));
     aura.rotation.x = Math.PI / 2;
     aura.position.y = -0.63;
     mesh.add(aura);
     const health = ENEMY_TYPES[type].health * (1 + (this.wave - 1) * 0.18);
-    const enemy = { mesh, aura, material, type, active: true, health, maxHealth: health, attackTimer: 1.2 + Math.random(), hitCooldown: 0, orbit: Math.random() < 0.5 ? -1 : 1, radius: ENEMY_TYPES[type].radius, phase: Math.random() * 8 };
+    const enemy = { mesh, aura, material, type, active: true, health, maxHealth: health, attackTimer: 1.2 + Math.random(), hitCooldown: 0, flashTimer: 0, baseGlow: glow, orbit: Math.random() < 0.5 ? -1 : 1, radius: ENEMY_TYPES[type].radius, phase: Math.random() * 8 };
     this.enemies.push(enemy);
     this.scene.add(mesh);
     if (type === "boss") {
@@ -467,11 +610,17 @@ export class ChaosGame {
     enemy.health = data.health * (1 + (this.wave - 1) * 0.18);
     enemy.maxHealth = enemy.health;
     enemy.radius = data.radius;
+    enemy.baseGlow = type === "boss" ? 0.9 : 0.42;
+    enemy.flashTimer = 0;
+    enemy.material.emissiveIntensity = enemy.baseGlow;
     enemy.material.color.setHex(data.color);
     enemy.material.emissive.setHex(data.color);
+    enemy.mesh.geometry = this.enemyGeometries[type];
     enemy.mesh.position.set(this.player.position.x + Math.cos(angle) * 25, 0.85, this.player.position.z + Math.sin(angle) * 25);
+    enemy.mesh.scale.setScalar(1);
     enemy.mesh.visible = true;
-    if (enemy.aura) enemy.aura.material.color.setHex(data.color);
+    enemy.aura.geometry = this.enemyAuraGeometries[type];
+    enemy.aura.material.color.setHex(data.color);
   }
 
   removeEnemy(enemy) {
@@ -487,6 +636,10 @@ export class ChaosGame {
       if (!enemy.active) continue;
       enemy.hitCooldown = Math.max(0, enemy.hitCooldown - delta);
       const data = ENEMY_TYPES[enemy.type];
+      if (enemy.flashTimer > 0) {
+        enemy.flashTimer = Math.max(0, enemy.flashTimer - delta);
+        if (enemy.flashTimer === 0) enemy.material.emissiveIntensity = enemy.baseGlow;
+      }
       const dx = playerPosition.x - enemy.mesh.position.x;
       const dz = playerPosition.z - enemy.mesh.position.z;
       const distance = Math.hypot(dx, dz) || 0.001;
@@ -516,6 +669,9 @@ export class ChaosGame {
       }
       enemy.mesh.rotation.y += delta * (enemy.type === "brute" ? 0.4 : 1.3) * enemy.orbit;
       enemy.mesh.position.y = 0.82 + Math.sin(this.elapsed * 4 + enemy.phase) * 0.1;
+      if (boss) enemy.mesh.scale.setScalar(1 + Math.sin(this.elapsed * 2.4 + enemy.phase) * 0.035);
+      else if (enemy.type === "brute") enemy.mesh.scale.setScalar(1 + Math.sin(this.elapsed * 3 + enemy.phase) * 0.025);
+      if (enemy.type === "spitter") enemy.mesh.rotation.z = Math.sin(this.elapsed * 2.5 + enemy.phase) * 0.08;
       enemy.aura.material.opacity = 0.32 + Math.sin(this.elapsed * 5 + enemy.phase) * 0.15;
     }
   }
@@ -534,22 +690,43 @@ export class ChaosGame {
     return nearest;
   }
 
-  createProjectile(position, direction, weapon, damage, pierce) {
-    const material = makeMaterial(weapon.color, weapon.color, 1.5, 0.2);
-    const mesh = new THREE.Mesh(this.projectileGeometry, material);
+  createProjectile(position, direction, weapon, damage, pierce, weaponId) {
+    let shot = this.projectilePool.pop();
+    if (!shot) {
+      const mesh = new THREE.Mesh(this.projectileGeometry, this.projectileMaterials[weaponId]);
+      this.scene.add(mesh);
+      shot = { mesh, direction: new THREE.Vector3(), hit: new Set() };
+    }
+    const mesh = shot.mesh;
+    mesh.material = this.projectileMaterials[weaponId];
+    shot.hit.clear();
+    mesh.visible = true;
     mesh.position.set(position.x + direction.x * 0.85, 0.93, position.z + direction.z * 0.85);
     mesh.scale.set(0.9, 0.9, 1.65);
-    this.scene.add(mesh);
-    this.projectiles.push({ mesh, material, direction: direction.clone(), speed: weapon.speed, damage, pierce, life: 1.7, hit: new Set() });
+    shot.direction.copy(direction);
+    shot.speed = weapon.speed;
+    shot.damage = damage;
+    shot.pierce = pierce;
+    shot.life = 1.7;
+    this.projectiles.push(shot);
   }
 
   createHostileShot(position, direction) {
-    const material = makeMaterial(0x79ffad, 0x5eff8c, 1.1, 0.28);
-    const mesh = new THREE.Mesh(this.projectileGeometry, material);
+    let shot = this.hostileShotPool.pop();
+    if (!shot) {
+      const mesh = new THREE.Mesh(this.projectileGeometry, this.hostileProjectileMaterial);
+      this.scene.add(mesh);
+      shot = { mesh, direction: new THREE.Vector3() };
+    }
+    const mesh = shot.mesh;
+    mesh.visible = true;
     mesh.position.set(position.x, 0.9, position.z);
     mesh.scale.set(1.05, 1.05, 1.05);
-    this.scene.add(mesh);
-    this.hostileShots.push({ mesh, material, direction: direction.clone(), speed: 7.2, damage: ENEMY_TYPES.spitter.damage, life: 4 });
+    shot.direction.copy(direction);
+    shot.speed = 7.2;
+    shot.damage = ENEMY_TYPES.spitter.damage;
+    shot.life = 4;
+    this.hostileShots.push(shot);
   }
 
   updateShots(list, delta, hostile) {
@@ -574,7 +751,7 @@ export class ChaosGame {
             shot.hit.add(enemy);
             enemy.health -= shot.damage * (Math.random() < this.player.crit ? 2 : 1);
             enemy.material.emissiveIntensity = 1.1;
-            window.setTimeout(() => { if (enemy.active) enemy.material.emissiveIntensity = enemy.type === "boss" ? 0.9 : 0.42; }, 65);
+            enemy.flashTimer = 0.08;
             this.callbacks.onSound?.("hit");
             if (enemy.health <= 0) this.killEnemy(enemy);
             if (shot.pierce > 0) shot.pierce -= 1;
@@ -584,9 +761,13 @@ export class ChaosGame {
         }
       }
       if (remove) {
-        this.scene.remove(shot.mesh);
-        shot.material.dispose();
+        shot.mesh.visible = false;
         list.splice(i, 1);
+        if (hostile) this.hostileShotPool.push(shot);
+        else {
+          shot.hit.clear();
+          this.projectilePool.push(shot);
+        }
       }
     }
   }
@@ -597,6 +778,7 @@ export class ChaosGame {
     const position = enemy.mesh.position.clone();
     this.removeEnemy(enemy);
     this.kills += 1;
+    this.recordKillStreak();
     this.spawnCrystal(position, data.xp);
     const count = wasBoss ? 22 : 4;
     for (let i = 0; i < count; i += 1) this.spawnParticle(position, data.color, wasBoss ? 1.5 : 0.75);
@@ -606,6 +788,26 @@ export class ChaosGame {
       this.callbacks.onBossDefeated?.();
       this.callbacks.onToast?.("OVERLORD ELIMINATED  ·  +75 SHARDS");
       this.shake = 0.8;
+    }
+  }
+
+  recordKillStreak() {
+    this.streak += 1;
+    this.streakTimer = 6;
+    if (this.streak < 4) return;
+
+    this.streak = 0;
+    const alreadyActive = this.overdriveTimer > 0;
+    this.overdriveTimer = Math.min(12, this.overdriveTimer + 6);
+    if (!alreadyActive) {
+      this.playerAura.material.color.setHex(0xffc857);
+      this.playerGlow.color.setHex(0xffc857);
+      this.playerGlow.intensity = 22;
+      this.shake = Math.max(this.shake, 0.35);
+      this.addShockwave(0xffc857, 7);
+      for (let i = 0; i < 16; i += 1) this.spawnParticle(this.player.position, 0xffc857, 0.9);
+      this.callbacks.onOverdrive?.(true);
+      this.callbacks.onSound?.("overdrive");
     }
   }
 
@@ -623,14 +825,19 @@ export class ChaosGame {
 
   spawnCrystal(position, value) {
     if (this.crystals.length >= CRYSTAL_LIMIT) return;
-    const mesh = new THREE.Mesh(this.crystalGeometry, this.pickupMaterial);
+    const crystal = this.crystalPool.pop() || { mesh: new THREE.Mesh(this.crystalGeometry, this.pickupMaterial), phase: 0 };
+    const mesh = crystal.mesh;
+    mesh.visible = true;
     mesh.position.set(position.x, 0.45, position.z);
     mesh.rotation.x = 0.35;
-    this.scene.add(mesh);
-    this.crystals.push({ mesh, value, phase: Math.random() * 8 });
+    if (!mesh.parent) this.scene.add(mesh);
+    crystal.value = value;
+    crystal.phase = Math.random() * 8;
+    this.crystals.push(crystal);
   }
 
   updateCrystals(delta) {
+    this.crystalTarget.set(this.player.position.x, 0.5, this.player.position.z);
     for (let i = this.crystals.length - 1; i >= 0; i -= 1) {
       const crystal = this.crystals[i];
       crystal.mesh.rotation.y += delta * 1.7;
@@ -638,8 +845,9 @@ export class ChaosGame {
       const distance = crystal.mesh.position.distanceTo(this.player.position);
       if (distance < 1.2) {
         this.xp += crystal.value;
-        this.scene.remove(crystal.mesh);
+        crystal.mesh.visible = false;
         this.crystals.splice(i, 1);
+        this.crystalPool.push(crystal);
         this.callbacks.onSound?.("crystal");
         while (this.xp >= this.xpNext && this.stage === "playing") {
           this.xp -= this.xpNext;
@@ -647,7 +855,7 @@ export class ChaosGame {
           this.levelUp();
         }
       } else if (distance < 5) {
-        crystal.mesh.position.lerp(this.player.position.clone().setY(0.5), 1 - Math.exp(-delta * 2.1));
+        crystal.mesh.position.lerp(this.crystalTarget, 1 - Math.exp(-delta * 2.1));
       }
     }
   }
@@ -663,14 +871,24 @@ export class ChaosGame {
   }
 
   spawnParticle(position, color, size = 1) {
-    if (this.particles.length > 220) return;
-    const material = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1 });
-    const mesh = new THREE.Mesh(this.particleGeometry, material);
+    if (this.particles.length >= 220) return;
+    let particle = this.particlePool.pop();
+    if (!particle) {
+      const material = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1, toneMapped: false });
+      const mesh = new THREE.Mesh(this.particleGeometry, material);
+      this.scene.add(mesh);
+      particle = { mesh, material, velocity: new THREE.Vector3(), life: 0, maxLife: 1 };
+    }
+    const { mesh, material, velocity } = particle;
+    material.color.setHex(color);
+    material.opacity = 1;
+    mesh.visible = true;
     mesh.position.set(position.x, 0.65 + Math.random(), position.z);
-    const velocity = new THREE.Vector3((Math.random() - 0.5) * 5, Math.random() * 3 + 0.5, (Math.random() - 0.5) * 5);
+    velocity.set((Math.random() - 0.5) * 5, Math.random() * 3 + 0.5, (Math.random() - 0.5) * 5);
     mesh.scale.setScalar(0.35 + Math.random() * 0.5);
-    this.scene.add(mesh);
-    this.particles.push({ mesh, material, velocity, life: size, maxLife: size });
+    particle.life = size;
+    particle.maxLife = size;
+    this.particles.push(particle);
   }
 
   updateParticles(delta) {
@@ -681,9 +899,9 @@ export class ChaosGame {
       particle.mesh.position.addScaledVector(particle.velocity, delta);
       particle.material.opacity = Math.max(0, particle.life / particle.maxLife);
       if (particle.life <= 0) {
-        this.scene.remove(particle.mesh);
-        particle.material.dispose();
+        particle.mesh.visible = false;
         this.particles.splice(i, 1);
+        this.particlePool.push(particle);
       }
     }
   }
@@ -752,15 +970,15 @@ export class ChaosGame {
   }
 
   updateCamera(delta) {
-    const target = this.player.position.clone().add(new THREE.Vector3(0, 16, 14));
-    this.camera.position.lerp(target, 1 - Math.exp(-delta * 4.5));
-    const look = this.player.position.clone().add(new THREE.Vector3(0, 0.35, -1));
+    this.cameraTarget.copy(this.player.position).add(this.cameraOffset);
+    this.camera.position.lerp(this.cameraTarget, 1 - Math.exp(-delta * 4.5));
+    this.cameraLook.copy(this.player.position).add(this.cameraLookOffset);
     if (this.shake > 0) {
       this.camera.position.x += (Math.random() - 0.5) * this.shake;
       this.camera.position.y += (Math.random() - 0.5) * this.shake * 0.55;
       this.camera.position.z += (Math.random() - 0.5) * this.shake;
     }
-    this.camera.lookAt(look);
+    this.camera.lookAt(this.cameraLook);
   }
 
   updateDecor(delta) {
@@ -789,12 +1007,16 @@ export class ChaosGame {
   }
 
   emitStats(force = false) {
+    const boss = this.enemies.find((enemy) => enemy.active && enemy.type === "boss");
     this.callbacks.onStats?.({
       health: this.player.health, maxHealth: this.player.maxHealth, xp: this.xp, xpNext: this.xpNext,
       level: this.level, elapsed: this.elapsed, kills: this.kills, wave: this.wave,
-      boss: this.enemies.find((enemy) => enemy.active && enemy.type === "boss")
-        ? { health: this.enemies.find((enemy) => enemy.active && enemy.type === "boss").health, maxHealth: this.enemies.find((enemy) => enemy.active && enemy.type === "boss").maxHealth }
-        : null,
+      streak: this.streak,
+      streakGoal: 4,
+      streakTime: this.streakTimer,
+      overdrive: this.overdriveTimer,
+      overdriveMax: 12,
+      boss: boss ? { health: boss.health, maxHealth: boss.maxHealth } : null,
     }, force);
   }
 

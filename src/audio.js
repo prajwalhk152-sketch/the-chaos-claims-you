@@ -65,6 +65,7 @@ export class AudioEngine {
       crystal: [680, 0.18, "sine", 0.09, 220],
       level: [520, 0.35, "triangle", 0.12, 500],
       boss: [80, 0.65, "sawtooth", 0.12, -30],
+      overdrive: [420, 0.38, "sawtooth", 0.12, 700],
       click: [360, 0.06, "sine", 0.06, 110],
       dash: [190, 0.16, "sawtooth", 0.09, 500],
     };

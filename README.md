@@ -10,7 +10,7 @@ A fast, endless, third-person arena survival game built with Three.js, HTML5, CS
 - **Dash:** Shift, or the on-screen button on touch devices
 - **Pause:** Escape, P, or the pause button
 
-Collect the energy shards that enemies drop. Each level gives you three random evolutions. Survive long enough to face an overlord, earn persistent kill-based weapon and character unlocks, and beat your best survival time.
+Collect the energy shards that enemies drop. Each level gives you three random evolutions. Chain four eliminations within six seconds to activate Overdrive: faster movement, higher fire rate, and boosted damage. Survive long enough to face an overlord, earn persistent kill-based weapon and character unlocks, and beat your best survival time.
 
 ## Requirements
 
@@ -41,10 +41,16 @@ The entry page loads the official CrazyGames HTML5 SDK v3 script. The game initi
 
 Before submitting:
 
-1. Build with `npm run build` and test the generated `dist/` build on a web server.
+1. Build with `npm run build` and test the generated `dist/` build on a web server. The Vite configuration emits relative asset URLs for embedded game pages.
 2. Upload the `dist/` output through the CrazyGames developer portal and test in its SDK environment. The SDK's ad inventory and platform events are provided by CrazyGames; this project does not simulate ads.
 3. Verify desktop and touch controls, mute behavior, the rewarded-ad success/error flow, and performance on the devices you intend to support.
 4. Add the submitted game to the CrazyGames portal and follow the current [HTML5 SDK documentation](https://docs.crazygames.com/sdk/intro/) and [publishing requirements](https://docs.crazygames.com/requirements/intro/) for review and release.
+
+On Windows, package the production build for upload with:
+
+```powershell
+Compress-Archive -Path .\dist\* -DestinationPath .\chaos-run-crazygames.zip -Force
+```
 
 ## Project layout
 
@@ -56,8 +62,9 @@ src/
   main.js           HUD, menus, local progression, controls, and game flow
   platform.js       Optional CrazyGames SDK lifecycle and rewarded-ad bridge
   style.css         Responsive menu, HUD, and touch interface
+vite.config.js      Relative-path production build configuration
 ```
 
 ## Progress and performance
 
-High score, lifetime eliminations, settings, equipped weapons/characters, and achievements are stored in browser `localStorage`. Progress is local to the browser and is not an account/cloud save. The arena uses procedural low-poly models, shared base geometry, a capped enemy count, capped visual effects, a capped renderer pixel ratio, and no real-time shadow maps. There are no paid items, external art packs, or fake advertisement placements.
+High score, lifetime eliminations, settings, equipped weapons/characters, and achievements are stored in browser `localStorage`. Progress is local to the browser and is not an account/cloud save. The arena uses procedural low-poly enemy variants, pooled projectiles, crystals, and particles, a capped enemy/effect count, a capped renderer pixel ratio, and no real-time shadow maps. There are no paid items, external art packs, or fake advertisement placements.

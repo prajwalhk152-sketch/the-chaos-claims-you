@@ -94,6 +94,14 @@ h1 em, h2 em { color: var(--mint); font-style: normal; }
 .boss-label span:last-child { color: #d6a1ac; margin-left: 7px; }
 .boss-track { height: 7px; border: 1px solid rgba(255, 104, 139, .46); background: rgba(18, 8, 15, .84); }
 #boss-fill { width: 100%; height: 100%; background: linear-gradient(90deg, #ff4d78, #ff9774); box-shadow: 0 0 13px #fa496d; transition: width .15s; }
+.streak-widget { position: absolute; bottom: 25px; left: 50%; width: 174px; padding: 9px 11px; transform: translateX(-50%); border: 1px solid rgba(151, 181, 198, .18); background: rgba(8, 13, 20, .76); }
+.streak-label { display: flex; justify-content: space-between; margin-bottom: 5px; color: #81919d; font-size: 7px; font-weight: 700; letter-spacing: .14em; }
+.streak-label strong { color: #cbd6dc; font: 700 10px var(--display); letter-spacing: .04em; }
+.streak-track { height: 3px; background: rgba(231, 242, 246, .14); }
+#streak-fill { width: 0; height: 100%; background: var(--mint); box-shadow: 0 0 9px var(--mint); transition: width .15s linear; }
+.streak-widget.overdrive-active { border-color: rgba(255, 200, 87, .42); }
+.overdrive-active .streak-label, .overdrive-active .streak-label strong { color: #ffd26b; }
+.overdrive-active #streak-fill { background: #ffc857; box-shadow: 0 0 12px #ffc857; }
 .toast { position: absolute; top: 25%; left: 50%; transform: translate(-50%, -8px); padding: 12px 20px; color: var(--mint); border: 1px solid rgba(114, 245, 214, .24); background: rgba(9, 17, 22, .9); font-size: 9px; font-weight: 700; letter-spacing: .17em; opacity: 0; transition: opacity .2s, transform .2s; white-space: nowrap; }
 .toast.visible { opacity: 1; transform: translate(-50%, 0); }
 .touch-controls { display: none; position: absolute; left: 0; right: 0; bottom: 0; height: 170px; align-items: center; justify-content: space-between; padding: 0 25px max(16px, env(safe-area-inset-bottom)); pointer-events: none; }
@@ -199,6 +207,7 @@ h1 em, h2 em { color: var(--mint); font-style: normal; }
   .pause-button { width: 33px; height: 33px; }
   .boss-wrap { top: 82px; }
   .touch-controls { display: flex; }
+  .streak-widget { bottom: 156px; width: 158px; }
   .upgrade-cards { grid-template-columns: 1fr; max-width: 420px; gap: 8px; }
   .upgrade-heading { margin-top: 12px; }
   .upgrade-heading h2 { font-size: clamp(32px, 8vw, 49px); }

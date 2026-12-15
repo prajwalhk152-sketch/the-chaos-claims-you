@@ -17,16 +17,21 @@ export class PlatformBridge {
     if (!api) return false;
     try {
       await api.init();
-      this.ready = true;
       this.settingsListener(api.game.settings);
       api.game.addSettingsChangeListener(this.settingsListener);
       api.game.loadingStart();
-      api.game.loadingStop();
+      this.ready = true;
       return true;
     } catch (error) {
+      this.ready = false;
       console.warn("CrazyGames SDK initialization failed; continuing without platform services.", error);
       return false;
     }
+  }
+
+  loadingComplete() {
+    if (!this.ready) return;
+    sdk()?.game.loadingStop();
   }
 
   gameplayStart() {

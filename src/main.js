@@ -97,6 +97,13 @@ function updateStats(stats) {
   $("wave-value").textContent = String(stats.wave).padStart(2, "0");
   $("boss-wrap").classList.toggle("hidden", !stats.boss);
   if (stats.boss) $("boss-fill").style.width = `${Math.max(0, (stats.boss.health / stats.boss.maxHealth) * 100)}%`;
+  const overdriveActive = stats.overdrive > 0;
+  $("streak-caption").textContent = overdriveActive ? "OVERDRIVE" : "KILL STREAK";
+  $("streak-value").textContent = overdriveActive ? `${stats.overdrive.toFixed(1)}s` : `${stats.streak} / ${stats.streakGoal}`;
+  $("streak-fill").style.width = overdriveActive
+    ? `${Math.min(100, (stats.overdrive / stats.overdriveMax) * 100)}%`
+    : `${Math.min(100, (stats.streak / stats.streakGoal) * 100)}%`;
+  $("streak-widget").classList.toggle("overdrive-active", overdriveActive);
 }
 
 function renderUpgradeCards(choices, level) {
@@ -260,42 +267,14 @@ function THREEVector(x, y, z) {
   return { x, y, z };
 }
 
-function initialize() {
+async function initialize() {
   audio = new AudioEngine();
   audio.setMuted(!soundEnabled());
-  game = new ChaosGame($("game-canvas"), {
-    onStage: (stage) => {
-      $("hud").classList.toggle("hidden", stage !== "playing");
-      if (stage === "paused") showOnly("pause-screen");
-      if (stage === "upgrade") showOnly("upgrade-screen");
-      if (stage === "playing") {
-        screens.forEach((id) => $(id).classList.add("hidden"));
-        $("main-menu").classList.add("hidden");
-        audio.start();
-        platform?.gameplayStart();
-      } else {
-        audio.pause();
-        platform?.gameplayStop();
-      }
-    },
-    onStats: updateStats,
-    onUpgradeChoices: renderUpgradeCards,
-    onSound: (name) => audio.play(name),
-    onUpgrade: (upgrade) => showToast(`${upgrade.name} ONLINE`),
-    onPauseRequest: () => {
-      if (game.stage === "playing") game.pause();
-      else if (game.stage === "paused") game.resume();
-    },
-    onGameOver: finishRun,
-    onBoss: (active) => $("boss-wrap").classList.toggle("hidden", !active),
-    onBossDefeated: () => platform?.happyTime(),
-    onToast: showToast,
-  });
   platform = new PlatformBridge({
     onMuteChange: (muted) => {
-      platformMuted = muted;
+      platformMuted = muted || new URLSearchParams(location.search).get("muteAudio") === "true";
       audio.setMuted(!soundEnabled());
-      if (soundEnabled() && game.stage === "playing") audio.start();
+      if (soundEnabled() && game?.stage === "playing") audio.start();
       updateMenuStats();
     },
     onAdStart: () => {
@@ -316,14 +295,42 @@ function initialize() {
       }
     },
   });
+  const platformReady = await platform.initialize();
+  if (platformReady && new URLSearchParams(location.search).get("muteAudio") === "true") platformMuted = true;
+  game = new ChaosGame($("game-canvas"), {
+    onStage: (stage) => {
+      $("hud").classList.toggle("hidden", stage !== "playing");
+      if (stage === "paused") showOnly("pause-screen");
+      if (stage === "upgrade") showOnly("upgrade-screen");
+      if (stage === "playing") {
+        screens.forEach((id) => $(id).classList.add("hidden"));
+        $("main-menu").classList.add("hidden");
+        audio.start();
+        platform.gameplayStart();
+      } else {
+        audio.pause();
+        platform.gameplayStop();
+      }
+    },
+    onStats: updateStats,
+    onUpgradeChoices: renderUpgradeCards,
+    onSound: (name) => audio.play(name),
+    onUpgrade: (upgrade) => showToast(`${upgrade.name} ONLINE`),
+    onOverdrive: (active) => { if (active) showToast("4-KILL STREAK  ·  OVERDRIVE"); },
+    onPauseRequest: () => {
+      if (game.stage === "playing") game.pause();
+      else if (game.stage === "paused") game.resume();
+    },
+    onGameOver: finishRun,
+    onBoss: (active) => $("boss-wrap").classList.toggle("hidden", !active),
+    onBossDefeated: () => platform.happyTime(),
+    onToast: showToast,
+  });
+  platform.loadingComplete();
   bindButtons();
   updateMenuStats();
   $("loading-screen").classList.add("loading-done");
   window.setTimeout(() => $("loading-screen").remove(), 500);
-  platform.initialize().then((ready) => {
-    if (ready && new URLSearchParams(location.search).get("muteAudio") === "true") platformMuted = true;
-    updateMenuStats();
-  });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden && game.stage === "playing") game.pause();
   });
