@@ -7,10 +7,11 @@ export default defineConfig({
     emptyOutDir: true,
     target: "es2020",
     sourcemap: false,
+    chunkSizeWarningLimit: 520,
     rollupOptions: {
       output: {
-        manualChunks: {
-          "three-vendor": ["three"],
+        manualChunks(id) {
+          if (id.includes("/node_modules/three/")) return "three-vendor";
         },
       },
     },

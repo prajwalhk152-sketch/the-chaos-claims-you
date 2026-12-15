@@ -1,6 +1,8 @@
 # CHAOS RUN: Evolve or Die
 
-A fast, endless, third-person arena survival game built with Three.js, HTML5, CSS, and Vite. All game art is generated from lightweight Three.js geometry at runtime; sound effects and the music loop are synthesized with Web Audio, so the project has no asset downloads or missing-file dependencies.
+A fast, endless, third-person arena survival game built with Three.js, HTML5, CSS, and Vite. Player, weapon, and enemy art is generated from cached Three.js geometry at runtime; sound effects and the music loop are synthesized with Web Audio, so the project has no asset downloads or missing-file dependencies.
+
+The player is a detailed armored soldier with an articulated run cycle and four distinct weapon models. Rogue soldiers, hunters, heavy units, drones, and the boss have separate silhouettes and movement details. These are procedural hard-surface models, not photorealistic third-party GLB assets or skeletal animation clips.
 
 ## Play
 
@@ -59,6 +61,7 @@ index.html          Game shell and CrazyGames SDK script
 src/
   audio.js          Generated Web Audio effects and ambient loop
   game.js           Three.js arena, combat, enemies, pickups, and upgrades
+  models.js         Procedural armored character, weapon, and enemy models
   main.js           HUD, menus, local progression, controls, and game flow
   platform.js       Optional CrazyGames SDK lifecycle and rewarded-ad bridge
   style.css         Responsive menu, HUD, and touch interface
@@ -67,4 +70,4 @@ vite.config.js      Relative-path production build configuration
 
 ## Progress and performance
 
-High score, lifetime eliminations, settings, equipped weapons/characters, and achievements are stored in browser `localStorage`. Progress is local to the browser and is not an account/cloud save. The arena uses procedural low-poly enemy variants, pooled projectiles, crystals, and particles, a capped enemy/effect count, a capped renderer pixel ratio, and no real-time shadow maps. There are no paid items, external art packs, or fake advertisement placements.
+High score, lifetime eliminations, settings, equipped weapons/characters, and achievements are stored in browser `localStorage`. Progress is local to the browser and is not an account/cloud save. Model geometry is cached, materials and surface maps are shared where possible, and projectiles, crystals, and particles are pooled. The game also caps its enemy/effect counts and renderer pixel ratio and avoids real-time shadow maps. There are no paid items, external art packs, or fake advertisement placements.
