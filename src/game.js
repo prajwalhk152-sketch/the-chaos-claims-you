@@ -1,10 +1,12 @@
 import * as THREE from "three";
 import { createEnemyModel, createPlayerModel, createWeaponModel } from "./models.js";
+import { ENVIRONMENT_BY_ID, EnvironmentScene } from "./environments.js";
 
 const ARENA_RADIUS = 29;
 const ENEMY_LIMIT = 90;
 const CRYSTAL_LIMIT = 75;
 const COLORS = [0x70f6d2, 0x7d8cff, 0xff6d9d, 0xffc857];
+const GRAPHICS_PIXEL_RATIOS = { low: 0.9, medium: 1.25, high: 1.6 };
 
 const UPGRADE_POOL = [
   { id: "rapid", icon: "➶", name: "OVERDRIVE", tag: "WEAPON SYSTEM", description: "Fire 24% faster.", apply: (p) => { p.fireRate *= 0.76; } },
@@ -59,7 +61,8 @@ export class ChaosGame {
       powerPreference: "high-performance",
       alpha: false,
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
+    this.graphicsQuality = "medium";
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, GRAPHICS_PIXEL_RATIOS[this.graphicsQuality]));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = false;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -71,12 +74,18 @@ export class ChaosGame {
     this.scene.fog = new THREE.FogExp2(0x080b12, 0.018);
     this.camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 130);
     this.camera.position.set(0, 17, 15);
+    this.scene.add(this.camera);
     this.raycaster = new THREE.Raycaster();
     this.mouse = new THREE.Vector2();
     this.ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     this.pointerKnown = false;
     this.mouseAimUntil = 0;
     this.keys = new Set();
+    this.environment = null;
+    this.environmentId = "earth";
+    this.environmentZones = [];
+    this.environmentSlow = false;
+    this.previewOrbit = 0;
     this.unlockedWeapons = new Set(["pulse"]);
     this.weaponAmmo = new Map();
     this.weaponReloads = new Map();
@@ -151,17 +160,20 @@ export class ChaosGame {
   buildWorld() {
     const ambient = new THREE.HemisphereLight(0x9caaff, 0x17121f, 1.35);
     this.scene.add(ambient);
+    this.ambientLight = ambient;
     this.keyLight = new THREE.PointLight(0x60efcd, 38, 44, 2);
     this.keyLight.position.set(0, 9, 0);
     this.scene.add(this.keyLight);
     const rimLight = new THREE.PointLight(0x6a66ff, 30, 35, 2);
     rimLight.position.set(-12, 5, -12);
     this.scene.add(rimLight);
+    this.rimLight = rimLight;
 
     const floor = new THREE.Mesh(new THREE.CircleGeometry(ARENA_RADIUS + 2, 64), this.sharedFloorMaterials[0]);
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -0.08;
     this.scene.add(floor);
+    this.floor = floor;
     const grid = new THREE.GridHelper(ARENA_RADIUS * 2, 42, 0x247367, 0x1a3039);
     grid.position.y = 0.015;
     grid.material.transparent = true;
@@ -173,10 +185,12 @@ export class ChaosGame {
     boundary.rotation.x = -Math.PI / 2;
     boundary.position.y = 0.035;
     this.scene.add(boundary);
+    this.boundary = boundary;
 
     const pillarGeo = new THREE.CylinderGeometry(0.18, 0.28, 2.6, 5);
     const pillarMat = makeMaterial(0x283140, 0x183f47, 0.48);
     const glowMat = new THREE.MeshBasicMaterial({ color: 0x55e9cb });
+    const markers = new THREE.Group();
     for (let i = 0; i < 16; i += 1) {
       const angle = (i / 16) * Math.PI * 2;
       const radius = 23 + (i % 3) * 1.1;
@@ -184,11 +198,13 @@ export class ChaosGame {
       const z = Math.sin(angle) * radius;
       const pillar = new THREE.Mesh(pillarGeo, pillarMat);
       pillar.position.set(x, 1.3, z);
-      this.scene.add(pillar);
+      markers.add(pillar);
       const beacon = new THREE.Mesh(new THREE.BoxGeometry(0.09, 2.4, 0.09), glowMat);
       beacon.position.set(x, 1.35, z);
-      this.scene.add(beacon);
+      markers.add(beacon);
     }
+    this.scene.add(markers);
+    this.arenaMarkers = markers;
 
     this.arenaRings = [];
     for (let i = 0; i < 3; i += 1) {
@@ -201,7 +217,7 @@ export class ChaosGame {
       this.scene.add(ring);
       this.arenaRings.push(ring);
     }
-    this.changeBiome(0);
+    this.setEnvironment("earth");
   }
 
   buildPlayer() {
@@ -233,6 +249,8 @@ export class ChaosGame {
     this.playerGlow = new THREE.PointLight(0x62f5d2, 8, 6, 2);
     this.playerGlow.position.y = 2.2;
     this.playerGroup.add(this.playerGlow);
+    this.camera.position.set(0, 17, 15);
+    this.camera.lookAt(0, 0.35, -1);
   }
 
   setPlayerWeapon(weaponId, notify = true, preserveAmmo = true) {
@@ -317,14 +335,21 @@ export class ChaosGame {
   onResize() {
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.camera.updateProjectionMatrix();
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, GRAPHICS_PIXEL_RATIOS[this.graphicsQuality]));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
   }
 
-  start({ weapon = "pulse", character = "runner", unlockedWeapons = ["pulse"] } = {}) {
+  setGraphicsQuality(quality) {
+    if (!Object.hasOwn(GRAPHICS_PIXEL_RATIOS, quality)) return;
+    this.graphicsQuality = quality;
+    this.onResize();
+  }
+
+  start({ weapon = "pulse", character = "runner", unlockedWeapons = ["pulse"], environment = "earth" } = {}) {
     this.clearRun();
     this.keys.clear();
     this.touchMove = null;
+    this.setEnvironment(environment);
     this.unlockedWeapons = new Set(unlockedWeapons.filter((id) => WEAPONS[id]));
     this.player.weapon = WEAPONS[weapon] ? weapon : "pulse";
     this.unlockedWeapons.add(this.player.weapon);
@@ -384,6 +409,12 @@ export class ChaosGame {
     this.particles.length = 0;
     this.weaponAmmo.clear();
     this.weaponReloads.clear();
+    this.environmentZones = [];
+    this.environmentSlow = false;
+    for (const zone of this.environment?.hazardZones || []) {
+      zone.nextDamageAt = 0;
+      zone.notified = false;
+    }
     this.elapsed = 0;
     this.lastUiTime = 0;
     this.wave = 1;
@@ -420,7 +451,6 @@ export class ChaosGame {
     this.playerAura.material.color.setHex(CHARACTERS[this.player.character].color);
     this.playerGlow.color.setHex(CHARACTERS[this.player.character].color);
     this.playerGlow.intensity = 8;
-    this.changeBiome(0);
   }
 
   setStage(stage) {
@@ -508,6 +538,7 @@ export class ChaosGame {
     }
     this.player.health = Math.min(this.player.maxHealth, this.player.health + this.player.regen * delta);
     this.movePlayer(delta);
+    this.updateEnvironment(delta);
     this.updateEnemies(delta);
     this.updateShots(this.projectiles, delta, false);
     this.updateShots(this.hostileShots, delta, true);
@@ -526,6 +557,54 @@ export class ChaosGame {
     }
   }
 
+  updateEnvironment(delta) {
+    if (!this.environment) return;
+    const data = this.environment.data;
+    const hazard = data.hazard;
+    this.environmentSlow = false;
+
+    if (hazard?.type === "cycle") {
+      const daylight = 0.5 + Math.sin(this.elapsed * 0.035) * 0.5;
+      this.keyLight.intensity = 24 + daylight * 24;
+      this.ambientLight.intensity = 0.72 + daylight * 0.42;
+    } else {
+      this.keyLight.intensity = data.visual === "volcanic" || data.id === "mercury" ? 48 : 38;
+      this.ambientLight.intensity = 1.05;
+    }
+
+    if (hazard?.type === "storm") {
+      const storm = 0.5 + Math.max(0, Math.sin(this.elapsed * 0.22)) * 0.8;
+      this.scene.fog.density = data.fogDensity * storm;
+      if (this.environment.weather) this.environment.weather.material.opacity = Math.min(0.55, storm * 0.4);
+    } else {
+      this.scene.fog.density = data.fogDensity;
+    }
+
+    if (hazard?.type === "gravity") {
+      const distance = Math.hypot(this.player.position.x, this.player.position.z);
+      if (distance > 4) {
+        const pull = Math.min(0.65, (distance - 4) * 0.028) * delta;
+        this.player.position.x -= (this.player.position.x / distance) * pull;
+        this.player.position.z -= (this.player.position.z / distance) * pull;
+      }
+    }
+
+    for (const zone of this.environmentZones) {
+      const dx = this.player.position.x - zone.position.x;
+      const dz = this.player.position.z - zone.position.z;
+      if (dx * dx + dz * dz > zone.radius * zone.radius) continue;
+      if (hazard?.type === "slow") this.environmentSlow = true;
+      if (hazard?.damage > 0 && this.elapsed >= (zone.nextDamageAt || 0)) {
+        zone.nextDamageAt = this.elapsed + 1.15;
+        this.damagePlayer(hazard.damage);
+        if (!zone.notified) {
+          zone.notified = true;
+          this.callbacks.onEnvironmentHazard?.(hazard.label);
+        }
+      }
+    }
+  }
+
   movePlayer(delta) {
     const x = Number(this.keys.has("d") || this.keys.has("arrowright")) - Number(this.keys.has("a") || this.keys.has("arrowleft"));
     const z = Number(this.keys.has("s") || this.keys.has("arrowdown")) - Number(this.keys.has("w") || this.keys.has("arrowup"));
@@ -533,7 +612,8 @@ export class ChaosGame {
     if (this.touchMove) movement.add(this.touchMove);
     if (movement.lengthSq() > 0) {
       movement.normalize();
-      const velocity = this.player.speed * (this.overdriveTimer > 0 ? 1.18 : 1) * delta;
+      const lowGravity = this.environment?.data.hazard?.type === "low-gravity";
+      const velocity = this.player.speed * (this.overdriveTimer > 0 ? 1.18 : 1) * (lowGravity ? 1.08 : 1) * (this.environmentSlow ? 0.72 : 1) * delta;
       this.player.position.addScaledVector(movement, velocity);
       this.playerGroup.rotation.y = Math.atan2(-movement.x, -movement.z);
     }
@@ -542,7 +622,7 @@ export class ChaosGame {
     this.playerLegs[1].rotation.x = -stride;
     this.playerBody.rotation.z = movement.lengthSq() > 0.01 ? Math.sin(this.elapsed * 6.5) * 0.045 : 0;
     if (this.player.dash.lengthSq() > 0.2) {
-      this.player.position.addScaledVector(this.player.dash, delta);
+      this.player.position.addScaledVector(this.player.dash, delta * (this.environment?.data.hazard?.type === "low-gravity" ? 1.18 : 1));
       this.player.dash.multiplyScalar(Math.exp(-8 * delta));
       if (this.player.dash.lengthSq() < 0.2) this.player.dash.set(0, 0, 0);
     }
@@ -631,11 +711,14 @@ export class ChaosGame {
       this.spawnTimer = 0.22;
       return;
     }
-    const roll = Math.random();
-    let type = "runner";
-    if (this.elapsed > 20 && roll > 0.55) type = "stalker";
-    if (this.elapsed > 48 && roll > 0.76) type = "spitter";
-    if (this.elapsed > 65 && roll > 0.88) type = "brute";
+    const roster = this.environment?.data.enemyPool || ["runner", "stalker", "brute", "spitter"];
+    const available = roster.filter((type) => (
+      type === "runner"
+      || (type === "stalker" && this.elapsed > 20)
+      || (type === "spitter" && this.elapsed > 48)
+      || (type === "brute" && this.elapsed > 65)
+    ));
+    const type = available[Math.floor(Math.random() * available.length)] || "runner";
     this.spawnEnemy(type);
     this.spawnTimer = Math.max(0.19, 1.12 - this.wave * 0.065) * (0.68 + Math.random() * 0.72);
   }
@@ -668,7 +751,6 @@ export class ChaosGame {
       this.callbacks.onBoss?.(true);
       this.callbacks.onSound?.("boss");
       this.shake = 0.7;
-      this.changeBiome(this.bossCount);
     }
   }
 
@@ -692,6 +774,8 @@ export class ChaosGame {
     enemy.maxHealth = enemy.health;
     enemy.radius = data.radius;
     enemy.baseGlow = type === "boss" ? 0.9 : 0.42;
+    enemy.bossPhase = 0;
+    enemy.attackTimer = 1.5 + Math.random();
     enemy.flashTimer = 0;
     enemy.material.emissiveIntensity = enemy.baseGlow;
     enemy.mesh.position.set(this.player.position.x + Math.cos(angle) * 25, type === "spitter" ? 1.5 : 0.04, this.player.position.z + Math.sin(angle) * 25);
@@ -725,6 +809,20 @@ export class ChaosGame {
       const distance = Math.hypot(dx, dz) || 0.001;
       const boss = enemy.type === "boss";
       const moving = distance > data.radius + this.player.radius + 0.2;
+      if (boss) {
+        const phase = enemy.health <= enemy.maxHealth * 0.5 ? 1 : 0;
+        if (phase !== enemy.bossPhase) {
+          enemy.bossPhase = phase;
+          enemy.attackTimer = 0.5;
+          this.shake = Math.max(this.shake, 0.38);
+          this.callbacks.onBossPhase?.(phase + 1);
+        }
+        enemy.attackTimer -= delta;
+        if (enemy.attackTimer <= 0) {
+          this.fireBossPattern(enemy, dx, dz, distance, phase);
+          enemy.attackTimer = phase ? 1.9 : 2.8;
+        }
+      }
       if (enemy.type === "spitter" && distance < 13) {
         enemy.attackTimer -= delta;
         if (enemy.attackTimer <= 0) {
@@ -775,6 +873,22 @@ export class ChaosGame {
     }
   }
 
+  fireBossPattern(enemy, dx, dz, distance, phase) {
+    const config = this.environment?.data;
+    const pattern = phase ? config?.phaseTwoPattern : config?.bossPattern;
+    const direction = new THREE.Vector3(dx, 0, dz).normalize();
+    const offsets = pattern === "radial"
+      ? Array.from({ length: 7 }, (_, index) => (index / 7) * Math.PI * 2)
+      : pattern === "fan"
+        ? [-0.28, 0, 0.28]
+        : [0];
+    for (const offset of offsets) {
+      const shotDirection = direction.clone().applyAxisAngle(this.upAxis, offset);
+      this.createHostileShot(enemy.mesh.position, shotDirection, ENEMY_TYPES.boss.damage * (phase ? 0.55 : 0.42));
+    }
+    if (pattern === "radial" && distance < 9) this.shake = Math.max(this.shake, 0.25);
+  }
+
   nearestEnemy() {
     let nearest = null;
     let distance = 72 * 72;
@@ -819,7 +933,7 @@ export class ChaosGame {
     this.projectiles.push(shot);
   }
 
-  createHostileShot(position, direction) {
+  createHostileShot(position, direction, damage = ENEMY_TYPES.spitter.damage) {
     let shot = this.hostileShotPool.pop();
     if (!shot) {
       const mesh = new THREE.Mesh(this.projectileGeometry, this.hostileProjectileMaterial);
@@ -832,7 +946,7 @@ export class ChaosGame {
     mesh.scale.set(1.05, 1.05, 1.05);
     shot.direction.copy(direction);
     shot.speed = 7.2;
-    shot.damage = ENEMY_TYPES.spitter.damage;
+    shot.damage = damage;
     shot.life = 4;
     this.hostileShots.push(shot);
   }
@@ -1112,6 +1226,12 @@ export class ChaosGame {
   }
 
   updateDecor(delta) {
+    if (this.environment) this.environmentZones = this.environment.update(delta, this.elapsed);
+    if (this.stage === "menu") {
+      this.previewOrbit += delta * 0.08;
+      this.camera.position.set(Math.sin(this.previewOrbit) * 4.5, 17, 15 + Math.cos(this.previewOrbit) * 1.4);
+      this.camera.lookAt(this.player.position.x, 0.35, this.player.position.z);
+    }
     this.arenaRings.forEach((ring, index) => {
       ring.rotation.z += delta * (index % 2 ? -0.07 : 0.07);
       ring.material.opacity = 0.12 + Math.sin(performance.now() * 0.001 + index) * 0.04;
@@ -1120,20 +1240,33 @@ export class ChaosGame {
     this.keyLight.position.z = Math.cos(performance.now() * 0.0003) * 8;
   }
 
-  changeBiome(index) {
-    const palettes = [
-      { bg: 0x080b12, fog: 0x080b12, floor: 0x151b27, grid: 0x247367, light: 0x60efcd },
-      { bg: 0x100a17, fog: 0x100a17, floor: 0x211423, grid: 0x84395c, light: 0xff6d9d },
-      { bg: 0x080b19, fog: 0x080b19, floor: 0x14182b, grid: 0x5953a4, light: 0x8a81ff },
-      { bg: 0x11100b, fog: 0x11100b, floor: 0x242016, grid: 0x887037, light: 0xffc857 },
-    ];
-    const palette = palettes[index % palettes.length];
-    this.scene.background.setHex(palette.bg);
-    this.scene.fog.color.setHex(palette.fog);
-    this.sharedFloorMaterials[0].color.setHex(palette.floor);
-    this.grid.material.color.setHex(palette.grid);
-    this.keyLight.color.setHex(palette.light);
-    this.callbacks.onBiome?.(["NEON DISTRICT", "BLOOD CIRCUIT", "NULL SECTOR", "GOLDEN WASTES"][index % 4]);
+  setEnvironment(environmentId) {
+    const data = ENVIRONMENT_BY_ID[environmentId] || ENVIRONMENT_BY_ID.earth;
+    if (this.environment?.data.id !== data.id) {
+      const previous = this.environment;
+      this.environment = new EnvironmentScene(data.id, ARENA_RADIUS);
+      this.environment.attach(this.scene, this.camera);
+      previous?.dispose();
+      this.environmentId = data.id;
+      this.environmentZones = [];
+    }
+    this.scene.background.setHex(data.sky);
+    this.scene.fog.color.setHex(data.fog);
+    this.scene.fog.density = data.fogDensity;
+    this.floor.material.color.setHex(data.floor);
+    this.grid.material.color.setHex(data.grid);
+    this.boundary.material.color.setHex(data.accent);
+    this.keyLight.color.setHex(data.light);
+    this.keyLight.intensity = data.visual === "volcanic" || data.id === "mercury" ? 48 : 38;
+    this.ambientLight.color.setHex(data.light);
+    this.ambientLight.groundColor.setHex(data.floor);
+    this.ambientLight.intensity = 1.05;
+    this.rimLight.color.setHex(data.accent);
+    this.arenaMarkers.visible = ["earth", "mars", "moon", "station", "venus", "mercury"].includes(data.id);
+    for (let index = 0; index < this.arenaRings.length; index += 1) {
+      this.arenaRings[index].material.color.setHex(index === 0 ? data.accent : data.grid);
+    }
+    this.callbacks.onEnvironment?.(data);
   }
 
   emitStats(force = false) {

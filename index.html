@@ -35,6 +35,7 @@
           <div class="boss-label"><span>☠</span> ARENA OVERLORD <span id="boss-name">THE RAVAGER</span></div>
           <div class="boss-track"><div id="boss-fill"></div></div>
         </div>
+        <div id="world-chip" class="world-chip">EARTH · RUINED EARTH</div>
         <div id="streak-widget" class="streak-widget">
           <div class="streak-label"><span id="streak-caption">KILL STREAK</span><strong id="streak-value">0 / 4</strong></div>
           <div class="streak-track"><div id="streak-fill"></div></div>
@@ -82,7 +83,7 @@
         </div>
         <div class="menu-footer">
           <span>CHAOS RUN <b>v1.0</b></span>
-          <div class="menu-actions"><button id="collection-button" class="text-button">ARMORY <span id="unlock-count">01 / 08</span></button><button id="sound-button" class="text-button">SOUND: ON</button><button id="settings-button" class="text-button">SETTINGS</button></div>
+          <div class="menu-actions"><button id="environment-button" class="text-button">WORLDS</button><button id="collection-button" class="text-button">ARMORY <span id="unlock-count">01 / 08</span></button><button id="sound-button" class="text-button">SOUND: ON</button><button id="settings-button" class="text-button">SETTINGS</button></div>
           <span>NO RUN IS THE SAME <b>✳</b></span>
         </div>
       </section>
@@ -126,9 +127,46 @@
         <div class="modal-card compact-card">
           <button id="settings-close" class="close-button" aria-label="Close settings">×</button>
           <div class="eyebrow">MAKE IT YOURS</div><h2>SETTINGS</h2>
-          <p>Sound and arena controls.</p>
+          <p>Mix your music, combat, and environmental audio.</p>
           <button id="settings-sound-button" class="setting-row"><span>GAME AUDIO</span><strong>ON</strong></button>
-          <div class="setting-row"><span>GRAPHICS</span><strong>OPTIMIZED</strong></div>
+          <label class="volume-row"><span>MUSIC</span><input id="music-volume" type="range" min="0" max="1" step="0.05" /><strong id="music-volume-value">65%</strong></label>
+          <label class="volume-row"><span>SOUND EFFECTS</span><input id="effects-volume" type="range" min="0" max="1" step="0.05" /><strong id="effects-volume-value">75%</strong></label>
+          <label class="volume-row"><span>WORLD AMBIENCE</span><input id="ambience-volume" type="range" min="0" max="1" step="0.05" /><strong id="ambience-volume-value">50%</strong></label>
+          <label class="setting-row"><span>GRAPHICS</span><select id="graphics-quality"><option value="low">LOW</option><option value="medium">MEDIUM</option><option value="high">HIGH</option></select></label>
+        </div>
+      </section>
+      <section id="environment-screen" class="screen overlay-screen hidden">
+        <div class="modal-card world-picker">
+          <header class="world-picker-header">
+            <div>
+              <div class="eyebrow"><span class="eyebrow-line"></span> SELECT DEPLOYMENT ZONE</div>
+              <h2>CHOOSE YOUR <em>WORLD</em></h2>
+              <p>Each world changes the arena, hazards, and boss encounter.</p>
+            </div>
+            <button id="environment-close" class="close-button" aria-label="Close world selection">×</button>
+          </header>
+          <div class="world-picker-body">
+            <div id="environment-list" class="environment-grid"></div>
+            <aside id="world-preview" class="world-preview">
+              <div class="preview-kicker">LIVE 3D FIELD PREVIEW</div>
+              <div class="world-preview-orb" aria-hidden="true"></div>
+              <div class="world-preview-copy">
+                <span id="world-preview-name">EARTH</span>
+                <h3 id="world-preview-title">RUINED EARTH</h3>
+                <p id="world-preview-description"></p>
+              </div>
+              <div class="world-preview-stats">
+                <div><span>THREAT</span><strong id="world-preview-difficulty">STANDARD</strong></div>
+                <div><span>HAZARD</span><strong id="world-preview-hazard">DAY / NIGHT</strong></div>
+                <div><span>HOSTILES</span><strong id="world-preview-enemies">ALL CLASSES</strong></div>
+                <div><span>BOSS</span><strong id="world-preview-boss">THE RAVAGER</strong></div>
+              </div>
+            </aside>
+          </div>
+          <footer class="world-picker-footer">
+            <span id="world-unlock-status">EARTH · AVAILABLE</span>
+            <button id="world-deploy-button" class="primary-button"><span>DEPLOY TO EARTH</span><b>→</b></button>
+          </footer>
         </div>
       </section>
       <div id="loading-screen" class="loading-screen"><div class="loader-mark"></div><span>PREPARING THE ARENA</span><div class="loading-track"><i></i></div></div>

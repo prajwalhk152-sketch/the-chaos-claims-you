@@ -1,9 +1,10 @@
 import { ChaosGame } from "./game.js";
 import { AudioEngine } from "./audio.js";
 import { PlatformBridge } from "./platform.js";
+import { ENVIRONMENTS, ENVIRONMENT_BY_ID } from "./environments.js";
 
 const $ = (id) => document.getElementById(id);
-const screens = ["main-menu", "pause-screen", "upgrade-screen", "gameover-screen", "collection-screen", "settings-screen"];
+const screens = ["main-menu", "pause-screen", "upgrade-screen", "gameover-screen", "collection-screen", "settings-screen", "environment-screen"];
 const WEAPON_UNLOCKS = { pulse: 0, nova: 35, arc: 100, void: 300, shotgun: 450, dual: 600, laser: 900, rocket: 1400 };
 const defaults = {
   bestTime: 0,
@@ -12,6 +13,9 @@ const defaults = {
   sound: true,
   weapon: "pulse",
   character: "runner",
+  environment: "earth",
+  graphics: "medium",
+  volumes: { music: 0.65, effects: 0.75, ambience: 0.5 },
   achievements: [],
 };
 let save = loadSave();
@@ -26,7 +30,14 @@ let toastTimer;
 function loadSave() {
   try {
     const stored = JSON.parse(localStorage.getItem("chaos-run-save") || "{}");
-    return { ...defaults, ...stored, achievements: Array.isArray(stored.achievements) ? stored.achievements : [] };
+    return {
+      ...defaults,
+      ...stored,
+      environment: ENVIRONMENT_BY_ID[stored.environment] ? stored.environment : defaults.environment,
+      graphics: ["low", "medium", "high"].includes(stored.graphics) ? stored.graphics : defaults.graphics,
+      volumes: { ...defaults.volumes, ...(stored.volumes || {}) },
+      achievements: Array.isArray(stored.achievements) ? stored.achievements : [],
+    };
   } catch (error) {
     console.warn("Could not load saved game progress.", error);
     return { ...defaults };
@@ -54,6 +65,10 @@ function unlockedCharacter(key) {
   return ({ runner: 0, phantom: 180, flare: 600 })[key] <= save.totalKills;
 }
 
+function environmentUnlocked(environment) {
+  return save.totalKills >= environment.unlockKills;
+}
+
 function showOnly(name) {
   screens.forEach((id) => $(id).classList.toggle("hidden", id !== name));
 }
@@ -65,6 +80,48 @@ function updateMenuStats() {
   $("unlock-count").textContent = `${String(count).padStart(2, "0")} / 08`;
   $("sound-button").textContent = `SOUND: ${soundEnabled() ? "ON" : "OFF"}`;
   $("settings-sound-button").querySelector("strong").textContent = soundEnabled() ? "ON" : "OFF";
+}
+
+function updateEnvironmentSelection() {
+  const selected = ENVIRONMENT_BY_ID[save.environment] || ENVIRONMENT_BY_ID.earth;
+  $("environment-list").innerHTML = ENVIRONMENTS.map((environment) => {
+    const unlocked = environmentUnlocked(environment);
+    const active = selected.id === environment.id;
+    const accent = `#${environment.accent.toString(16).padStart(6, "0")}`;
+    return `<button class="environment-card world-${environment.visual} ${active ? "selected" : ""}" data-environment-id="${environment.id}" style="--world-accent:${accent}" ${unlocked ? "" : "disabled"}>
+      <span class="environment-card-orb" aria-hidden="true"></span>
+      <strong>${environment.name}</strong>
+      <small>${environment.difficulty} · ${environment.title}</small>
+      ${unlocked ? "" : `<span class="environment-card-lock">${environment.unlockKills} KILLS</span>`}
+    </button>`;
+  }).join("");
+
+  $("world-preview").style.setProperty("--world-accent", `#${selected.accent.toString(16).padStart(6, "0")}`);
+  $("world-preview-name").textContent = selected.name;
+  $("world-preview-title").textContent = selected.title;
+  $("world-preview-description").textContent = selected.description;
+  $("world-preview-difficulty").textContent = selected.difficulty;
+  $("world-preview-hazard").textContent = selected.hazard?.label || "NONE";
+  $("world-preview-enemies").textContent = selected.enemyBrief;
+  $("world-preview-boss").textContent = selected.bossName;
+  $("world-unlock-status").textContent = `${selected.name} · ${environmentUnlocked(selected) ? "AVAILABLE" : `${selected.unlockKills} LIFETIME KILLS REQUIRED`}`;
+  $("world-deploy-button").disabled = !environmentUnlocked(selected);
+  $("world-deploy-button").querySelector("span").textContent = `DEPLOY TO ${selected.name}`;
+}
+
+function chooseEnvironment(id) {
+  const environment = ENVIRONMENT_BY_ID[id];
+  if (!environment || !environmentUnlocked(environment)) return;
+  save.environment = environment.id;
+  persist();
+  game?.setEnvironment(environment.id);
+  audio?.setEnvironment(environment.id);
+  updateEnvironmentSelection();
+}
+
+function openEnvironmentSelection() {
+  updateEnvironmentSelection();
+  showOnly("environment-screen");
 }
 
 function soundEnabled() {
@@ -196,6 +253,7 @@ function beginRun() {
     weapon: save.weapon,
     character: save.character,
     unlockedWeapons: Object.keys(WEAPON_UNLOCKS).filter(unlockedWeapon),
+    environment: save.environment,
   });
 }
 
@@ -205,12 +263,20 @@ function showArmory() {
 }
 
 function closePanelToMenu() {
+  game.setStage("menu");
   showOnly("main-menu");
   updateMenuStats();
 }
 
 function bindButtons() {
   $("play-button").addEventListener("click", beginRun);
+  $("environment-button").addEventListener("click", openEnvironmentSelection);
+  $("environment-close").addEventListener("click", closePanelToMenu);
+  $("environment-list").addEventListener("click", (event) => {
+    const card = event.target.closest("[data-environment-id]");
+    if (card && !card.disabled) chooseEnvironment(card.dataset.environmentId);
+  });
+  $("world-deploy-button").addEventListener("click", beginRun);
   $("pause-button").addEventListener("click", () => game.pause());
   $("resume-button").addEventListener("click", () => game.resume());
   $("quit-button").addEventListener("click", () => finishRun({ elapsed: game.elapsed, kills: game.kills, level: game.level, bosses: game.bossCount }, false));
@@ -224,6 +290,13 @@ function bindButtons() {
   $("settings-close").addEventListener("click", closePanelToMenu);
   $("sound-button").addEventListener("click", () => setSound(soundEnabled()));
   $("settings-sound-button").addEventListener("click", () => setSound(soundEnabled()));
+  $("graphics-quality").value = save.graphics;
+  $("graphics-quality").addEventListener("change", (event) => {
+    save.graphics = event.target.value;
+    game.setGraphicsQuality(save.graphics);
+    persist();
+  });
+  bindAudioVolumes();
   $("upgrade-cards").addEventListener("click", (event) => {
     const card = event.target.closest("[data-upgrade]");
     if (card) game.chooseUpgrade(card.dataset.upgrade);
@@ -246,6 +319,26 @@ function bindButtons() {
   });
   document.querySelectorAll("button").forEach((button) => button.addEventListener("pointerdown", () => audio?.play("click"), { passive: true }));
   bindJoystick();
+}
+
+function bindAudioVolumes() {
+  const controls = [
+    ["music-volume", "music", "music-volume-value"],
+    ["effects-volume", "effects", "effects-volume-value"],
+    ["ambience-volume", "ambience", "ambience-volume-value"],
+  ];
+  for (const [inputId, key, outputId] of controls) {
+    const input = $(inputId);
+    const output = $(outputId);
+    input.value = String(save.volumes[key]);
+    output.textContent = `${Math.round(Number(input.value) * 100)}%`;
+    input.addEventListener("input", () => {
+      save.volumes[key] = Number(input.value);
+      output.textContent = `${Math.round(save.volumes[key] * 100)}%`;
+      audio.setVolumes(save.volumes);
+    });
+    input.addEventListener("change", persist);
+  }
 }
 
 function bindJoystick() {
@@ -289,6 +382,8 @@ function THREEVector(x, y, z) {
 async function initialize() {
   audio = new AudioEngine();
   audio.setMuted(!soundEnabled());
+  audio.setVolumes(save.volumes);
+  audio.setEnvironment(save.environment);
   platform = new PlatformBridge({
     onMuteChange: (muted) => {
       platformMuted = muted || new URLSearchParams(location.search).get("muteAudio") === "true";
@@ -337,6 +432,16 @@ async function initialize() {
     onUpgrade: (upgrade) => showToast(`${upgrade.name} ONLINE`),
     onOverdrive: (active) => { if (active) showToast("4-KILL STREAK  ·  OVERDRIVE"); },
     onWeaponChange: (weapon) => showToast(`${weapon.name} ACTIVE`),
+    onEnvironment: (environment) => {
+      $("world-chip").textContent = `${environment.name} · ${environment.title}`;
+      $("boss-name").textContent = environment.bossName;
+      audio.setEnvironment(environment.id);
+    },
+    onEnvironmentHazard: (label) => {
+      showToast(`${label} · MOVE`);
+      audio.play("hazard");
+    },
+    onBossPhase: (phase) => showToast(`BOSS PHASE ${String(phase).padStart(2, "0")}`),
     onPauseRequest: () => {
       if (game.stage === "playing") game.pause();
       else if (game.stage === "paused") game.resume();
@@ -346,6 +451,7 @@ async function initialize() {
     onBossDefeated: () => platform.happyTime(),
     onToast: showToast,
   });
+  game.setGraphicsQuality(save.graphics);
   platform.loadingComplete();
   bindButtons();
   updateMenuStats();

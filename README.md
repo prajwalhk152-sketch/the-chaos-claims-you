@@ -1,8 +1,14 @@
 # CHAOS RUN: Evolve or Die
 
-A fast, endless, third-person arena survival game built with Three.js, HTML5, CSS, and Vite. Player, weapon, and enemy art is generated from cached Three.js geometry at runtime; sound effects and the music loop are synthesized with Web Audio, so the project has no asset downloads or missing-file dependencies.
+A fast, endless, third-person arena survival game built with Three.js, HTML5, CSS, and Vite. Player, weapon, enemy, planet, and environment art is generated at runtime; sound effects, music, and the world ambience are synthesized with Web Audio, so the project has no missing external asset dependencies.
 
 The player is a detailed armored soldier with an articulated run cycle and eight distinct weapon models. Rogue soldiers, hunters, heavy units, drones, and the boss have separate silhouettes and movement details. These are procedural hard-surface models, not photorealistic third-party GLB assets or skeletal animation clips.
+
+## Worlds
+
+The **WORLDS** selector previews 13 procedurally generated 3D arenas: Mercury, Venus, ruined Earth, Mars, Jupiter Orbit, Saturn Rings, Uranus, Neptune, Moon Base, Asteroid Belt, Alien Planet, Black Hole, and Space Station. Earth is available at the start; the other environments unlock through lifetime eliminations. Each selected world is constructed on demand and cleaned up when replaced rather than loading every scene at startup.
+
+Worlds change their planetary sky object, starfield, lighting, fog, terrain details, structures, arena palette, and enemy roster. Gameplay effects include Earth’s day/night lighting, Mars and Neptune storm visibility, low-gravity movement on the Moon, cryo slow zones on Uranus, damage zones on hazardous worlds, black-hole pull, and world-specific boss names and projectile patterns with a second phase. The visuals and textures are generated procedurally; no licensed external environment packs, planet maps, or GLB files are included.
 
 ## Play
 
@@ -13,6 +19,7 @@ The player is a detailed armored soldier with an articulated run cycle and eight
 - **Reload:** R or the in-game reload button; each weapon keeps its own magazine while holstered
 - **Dash:** Shift, or the on-screen button on touch devices
 - **Pause:** Escape, P, or the pause button
+- **World selection:** Choose WORLDS from the main menu; unlocks use lifetime eliminations
 
 Collect the energy shards that enemies drop. Each level gives you three random evolutions. Chain four eliminations within six seconds to activate Overdrive: faster movement, higher fire rate, and boosted damage. Survive long enough to face an overlord, earn persistent kill-based weapon and character unlocks, and beat your best survival time. The armory includes a pulse carbine, heavy machine gun, sniper energy rifle, plasma rifle, breach shotgun, twin pistols, laser cannon, and rocket launcher.
 
@@ -63,6 +70,7 @@ index.html          Game shell and CrazyGames SDK script
 src/
   audio.js          Generated Web Audio effects and ambient loop
   game.js           Three.js arena, combat, enemies, pickups, and upgrades
+  environments.js   Lazy procedural planet scenes, hazards, and environment data
   models.js         Procedural armored character, weapon, and enemy models
   main.js           HUD, menus, local progression, controls, and game flow
   platform.js       Optional CrazyGames SDK lifecycle and rewarded-ad bridge
@@ -72,4 +80,4 @@ vite.config.js      Relative-path production build configuration
 
 ## Progress and performance
 
-High score, lifetime eliminations, settings, equipped weapons/characters, and achievements are stored in browser `localStorage`. Progress is local to the browser and is not an account/cloud save. Model geometry is cached, materials and surface maps are shared where possible, and projectiles, crystals, and particles are pooled. The game also caps its enemy/effect counts and renderer pixel ratio and avoids real-time shadow maps. There are no paid items, external art packs, or fake advertisement placements.
+High score, lifetime eliminations, settings, selected world, equipped weapons/characters, and achievements are stored in browser `localStorage`. Progress is local to the browser and is not an account/cloud save. Model geometry is cached, materials and surface maps are shared where possible, and projectiles, crystals, and particles are pooled. The game also caps its enemy/effect counts, offers Low/Medium/High renderer pixel-ratio presets, and avoids real-time shadow maps. There are no paid items, external art packs, or fake advertisement placements.
